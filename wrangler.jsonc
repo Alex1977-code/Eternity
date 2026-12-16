@@ -1,9 +1,0 @@
-// Vorgabe für Cloudflare: erst die Web-App bauen, dann nur diesen Ordner veröffentlichen (app/LIESMICH.md)
-{
-  "name": "eternity",
-  "compatibility_date": "2026-12-16",
-  "workers_dev": true,
-  "preview_urls": false,
-  "build": { "command": "node app/baue.mjs --web" },
-  "assets": { "directory": "./app/fertig/web" }
-}
