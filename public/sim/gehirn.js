@@ -15,18 +15,21 @@ export function zufallsNetz(n, z, staerke = 1) {
 }
 
 // verdeckt und aus werden vom Aufrufer gestellt, damit pro Schritt kein Speicher anfällt
+// In vier Spuren summiert: So rechnet der Prozessor vier Verbindungen zugleich
 export function denke(w, ein, verdeckt, aus) {
   const nE = ein.length, nV = verdeckt.length, nA = aus.length;
   let k = 0;
   for (let v = 0; v < nV; v++) {
-    let s = w[k++];
-    for (let e = 0; e < nE; e++) s += w[k++] * ein[e];
-    verdeckt[v] = th(s);
+    let s = w[k++], a = 0, b = 0, c = 0, e = 0;
+    for (; e + 3 < nE; e += 4, k += 4) { s += w[k] * ein[e]; a += w[k + 1] * ein[e + 1]; b += w[k + 2] * ein[e + 2]; c += w[k + 3] * ein[e + 3]; }
+    for (; e < nE; e++) s += w[k++] * ein[e];
+    verdeckt[v] = th(s + a + b + c);
   }
-  for (let a = 0; a < nA; a++) {
-    let s = w[k++];
-    for (let v = 0; v < nV; v++) s += w[k++] * verdeckt[v];
-    aus[a] = s;
+  for (let o = 0; o < nA; o++) {
+    let s = w[k++], a = 0, b = 0, c = 0, v = 0;
+    for (; v + 3 < nV; v += 4, k += 4) { s += w[k] * verdeckt[v]; a += w[k + 1] * verdeckt[v + 1]; b += w[k + 2] * verdeckt[v + 2]; c += w[k + 3] * verdeckt[v + 3]; }
+    for (; v < nV; v++) s += w[k++] * verdeckt[v];
+    aus[o] = s + a + b + c;
   }
   return aus;
 }

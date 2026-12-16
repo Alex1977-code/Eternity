@@ -4,8 +4,8 @@
 import http from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { createReadStream, constants } from 'node:fs';
+import { readFile, stat, writeFile, mkdir, rename, copyFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 const HIER = fileURLToPath(new URL('.', import.meta.url)), WURZEL = join(HIER, 'public'), STAND = join(HIER, 'stand');
 const HAUPT = +(process.env.PORT || 4242), NETZ = process.argv.includes('--netz');
 const KI = (process.env.LMSTUDIO_URL || 'http://127.0.0.1:1234').replace(/\/$/, '');
-const TYP = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const TYP = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 
 // ---------- Zugang aus dem Heimnetz ----------
 const adressen = () => Object.entries(networkInterfaces()).flatMap(([name, l]) => l.filter((a) => a.family === 'IPv4' && !a.internal).map((a) => ({ name, ip: a.address })))
@@ -78,7 +78,10 @@ async function welt(req, res, info) {
   if (req.method !== 'PUT') return sende(res, 405, { fehler: 'Nicht erlaubt' });
   try {
     const t = await text(req, 80_000_000), d = JSON.parse(t), h = JSON.parse(d.haupt); if (!d.eternity || !Number.isFinite(h.takt)) throw new Error('Kein Spielstand');
-    await mkdir(STAND, { recursive: true }); await writeFile(WELT + '.neu', t); await rename(WELT + '.neu', WELT); await writeFile(join(STAND, 'welt-info.json'), JSON.stringify({ saat: h.saat, takt: h.takt })); sende(res, 200, { gut: true });
+    await mkdir(STAND, { recursive: true });
+    // Eine Welt aus einer älteren Fassung bleibt einmalig als Kopie liegen, bevor sie ersetzt wird
+    if (h.vorhaben) try { if (!(await readFile(WELT, 'utf8')).includes('\\"vorhaben\\"')) await copyFile(WELT, join(STAND, 'welt-alt.json'), constants.COPYFILE_EXCL); } catch { /* keine alte Welt oder schon kopiert */ }
+    await writeFile(WELT + '.neu', t); await rename(WELT + '.neu', WELT); await writeFile(join(STAND, 'welt-info.json'), JSON.stringify({ saat: h.saat, takt: h.takt })); sende(res, 200, { gut: true });
   } catch (e) { sende(res, 400, { fehler: e.message }); }
 }
 
@@ -99,8 +102,10 @@ const server = http.createServer(async (req, res) => {
     if (pfad === '/api/welt') return welt(req, res, url.searchParams.has('info'));
     return ki(req, res, pfad);
   }
-  const datei = normalize(join(WURZEL, pfad === '/' ? 'index.html' : pfad));
-  if (!datei.startsWith(WURZEL + sep)) { res.writeHead(403); return res.end(); }
+  // APP: Die fertige Android-App (node app/baue.mjs) liegt neben public/ und lässt sich im Heimnetz aufs Handy laden
+  const apk = pfad === '/eternity.apk'; if (apk) res.setHeader('content-disposition', 'attachment; filename="Eternity.apk"');
+  const datei = apk ? join(HIER, 'app', 'fertig', 'Eternity.apk') : normalize(join(WURZEL, pfad === '/' ? 'index.html' : pfad));
+  if (!apk && !datei.startsWith(WURZEL + sep)) { res.writeHead(403); return res.end(); }
   try {
     const s = await stat(datei); if (!s.isFile()) throw 0;
     // Unveränderte Dateien werden nicht noch einmal übertragen. Das beschleunigt den Start auf dem Handy.

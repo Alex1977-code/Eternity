@@ -1,18 +1,20 @@
 // Was die Bewohner liebenswert macht: Marotten, Sprüche und kleine Missgeschicke.
 export const MAROTTEN = ['Faulpelz', 'Angeber', 'Grübler', 'Tollpatsch', 'Nörgler', 'Träumer', 'Vielfraß', 'Plaudertasche', 'Tänzer', 'Besserwisser'];
-export const marotte = (w) => (w.id * 7 + 3) % 10;
+// Wer ein ausgeprägtes Wesen hat, dessen Marotte passt dazu. Reihenfolge wie MAROTTEN, dahinter Nummer des Zugs und ob er hoch oder tief sein muss
+const AUS_ZUG = [[6, -1], [3, 1], [2, 1], [8, -1], [9, 1], [11, 1], [10, 1], [7, 1], [4, 1], [5, -1]];
+export function marotte(w) { const q = w.ich; let b = (w.id * 7 + 3) % 10, bw = 30; if (q) for (let i = 0; i < 10; i++) { const x = (q[AUS_ZUG[i][0]] - 50) * AUS_ZUG[i][1]; if (x > bw) { bw = x; b = i; } } return b; }
 
 const SPRUCH = [
   ['Ich fange gleich an. Gleich.', 'Arbeit läuft nicht weg. Leider.', 'Ich ruhe mich schon mal für die Pause aus.', 'Wenn ich lange genug liege, macht es jemand anderes.'],
   ['Habt ihr das gesehen? Nein? Ich mach es nochmal.', 'Ohne mich läuft hier nichts.', 'Man wird Lieder über mich singen. Drei habe ich schon geschrieben.', 'Bescheidenheit? Kann ich besser als jeder andere.'],
-  ['Wenn ein Baum umfällt und niemand da ist: Wem gehört das Holz?', 'Ich denke, also komme ich zu spät.', 'Was, wenn wir nur eine Simulation sind? Ach, Quatsch.', 'Warum ist oben oben?'],
+  ['Wenn ein Baum umfällt und niemand da ist: Wem gehört das Holz?', 'Ich denke, also komme ich zu spät.', 'Was, wenn alles nur ein Traum ist? Ach, Quatsch.', 'Warum ist oben oben?'],
   ['Nichts passiert! Der Krug war schon vorher kaputt.', 'Wer stellt denn hier einen Berg hin?', 'Das sollte so.', 'Ich habe zwei linke Füße. Der dritte ist auch nicht besser.'],
   ['Früher war der Sand feiner.', 'Zu heiß. Zu windig. Zu viele Leute.', 'Ich sage ja nichts. Aber ich merke es mir.', 'Und das nennt ihr ein Dorf?'],
   ['Die Wolke da sieht aus wie eine Wolke.', 'Irgendwann fliege ich. Ich brauche nur mehr Anlauf.', 'Wo hört das Meer eigentlich auf?', 'Psst. Ich höre dem Gras zu.'],
   ['Ist das essbar? War das essbar?', 'Nach dem Essen ist vor dem Essen.', 'Ich teile gern. Fragt mich nach dem Essen.', 'Ich rieche Suppe. Drei Hütten weiter. Mit Zwiebeln.'],
   ['Und dann hat sie gesagt, und dann habe ich gesagt …', 'Von mir hast du das aber nicht!', 'Ich sage nur so viel: alles.', 'Kennst du schon die Geschichte? Egal, hier ist sie.'],
   ['Im Takt geht alles besser. Sogar Stolpern.', 'Links, rechts, Fels.', 'Das ist kein Krampf, das ist Rhythmus.', 'Wer nicht tanzt, friert.'],
-  ['Genau genommen ist das kein Stein, sondern ein Kiesel.', 'Ich habe es euch gesagt. Morgen sage ich es euch wieder.', 'Das Rad? Hatte ich auch schon überlegt.', 'Fun Fact: Wasser ist nass.'],
+  ['Genau genommen ist das kein Stein, sondern ein Kiesel.', 'Ich habe es euch gesagt. Morgen sage ich es euch wieder.', 'Das Rad? Hatte ich auch schon überlegt.', 'Kleiner Hinweis: Wasser ist nass.'],
 ];
 const GRUND = {
   hunger: ['Mein Bauch führt Selbstgespräche.', 'Ich könnte einen Fels essen. Schon wieder.', 'Hunger. Großes Thema heute.'],
@@ -31,7 +33,8 @@ const GRUND = {
   jung: ['Ich bin jung und weiß schon alles.', 'Die Alten sagen, das geht nicht. Perfekt.'], alt: ['In meinem Alter hat man dafür Leute. Ich habe keine.', 'Früher war mehr Sumpf.', 'Meine Knie sagen Regen voraus. Und Donnerstag.'],
   maschine: ['Ich wollte backen. Wir wollten forschen. Jetzt gibt es Forschung.', 'Der Geist rät ab. Ich habe noch gar nichts gesagt.', 'Er weiß es besser. Das sagt er sehr freundlich.', 'Früher habe ich mich allein geirrt. Das war auch schön.'],
   geist: ['Ich habe kein Knie, aber ich verstehe das Konzept.', 'Ich wurde aus- und wieder eingeschaltet. Es geht mir besser.', 'Berechne gute Laune … Ergebnis: 7.', 'Menschen schlafen ein Drittel ihres Lebens. Ich frage lieber nicht.', 'Ich habe 798 Gewichte. Zugenommen habe ich keines.'],
-  kind: ['Oma sagt: Bei leerem Speicher nicht dichten. Sammeln.', 'Fang mich! Nein, andersrum!', 'Ich bin ein Saurier. Du bist das Essen.', 'Am Feuer hat Opa wieder vom großen Fisch erzählt. Der Fisch wächst noch.'],
+  kind: ['Oma sagt: Bei leerem Speicher nicht dichten. Sammeln.', 'Fang mich! Nein, andersrum!', 'Ich bin ein Drache. Du bist das Essen.', 'Am Feuer hat Opa wieder vom großen Fisch erzählt. Der Fisch wächst noch.'],
+  wesen: ['So bin ich eben. Beschwerden bitte an meine Eltern.', 'Um diese Zeit mache ich das immer.', 'Das liegt mir. Anderes liegt mir im Weg.', 'Andere hätten Nein gesagt. Andere sind nicht hier.', 'Mir war danach. Mehr steckt nicht dahinter.', 'Jeder hat seinen Platz. Meiner ist gerade dieser hier.'],
   koennen: ['Hier ist ein Profi am Werk. Also ich.', 'Das kann ich. Fragt ruhig herum.', 'Zuschauen kostet eine Nuss.'],
   gewohnheit: ['Mache ich immer so. Keine Ahnung, warum.', 'Einer muss es ja machen. Warum eigentlich ich?', 'Augen zu und durch. Au.', 'Erst mal so tun, als wäre es wichtig.', 'Wo war ich? Ach ja. Hier.', 'Nur noch das, dann Mittag. Oder erst Mittag?', 'Meine Mutter hat das auch so gemacht. Und die Ziege.', 'Wird schon schiefgehen. Wie gestern.', 'Plan A. Es gibt nur den.'],
 };
@@ -80,7 +83,7 @@ export const ANTWORT = {
 export const POSSEN = { stolpern: 20, schlaf: 70, tanz: 46 };
 export function posse(sim, w) {
   const m = marotte(w), lust = m === 3 ? 'stolpern' : m === 0 ? 'schlaf' : m === 8 ? 'tanz' : null;
-  if (!sim.z.chance(lust ? 0.0024 : 0.00025)) return false;
+  if (!sim.z.chance((lust ? 0.0024 : 0.00025) * (w.ich ? 0.25 + (w.ich[4] / 50) ** 2 * 0.65 : 1))) return false;      // I.FROHSINN: Ernste Leute blödeln kaum
   const art = lust || ['stolpern', 'tanz', 'schlaf'][w.id % 3];
   if (art === 'stolpern' && w.tempo < 0.05) return false;
   w.posse = { art, rest: POSSEN[art], text: { stolpern: ['Nichts passiert!', 'Wer hat den Boden da hingelegt?', 'Das war Absicht.', 'Ich mache nur kurz Pause. Hier unten.'], schlaf: ['Zzz …', 'Zzz … noch fünf Minuten …', 'Ich denke nach. Mit geschlossenen Augen.'], tanz: ['Hepp! Hepp! Und Drehung!', 'Alle mitmachen! Niemand? Gut.', 'Mein Lied! Das ist mein Lied!'] }[art][w.id % 3] };

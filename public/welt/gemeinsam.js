@@ -22,7 +22,7 @@ ursprung(BREITE, LAENGE);
 export const INSELRICHTUNG = new THREE.Vector3(Math.cos(BREITE) * Math.cos(LAENGE), Math.cos(BREITE) * Math.sin(LAENGE), Math.sin(BREITE));
 
 export const U = {
-  uZeit: { value: 0 },
+  uZeit: { value: 0 }, uVerkehr: { value: 0 },            // uVerkehr: Uhr der Wagen und Räder, steht in der Pause
   uSonne: { value: new THREE.Vector3(0.4, 0.8, 0.2) },
   uMeer: { value: 0 },
   uEis: { value: 0 },
@@ -38,13 +38,20 @@ export const U = {
   uNahrung: { value: null },
   uKamHoehe: { value: 100 },
   uBodenF: { value: null }, uBodenN: { value: null }, uBauF: { value: null }, uBauN: { value: null }, uWolken: { value: null },
+  uFluss: { value: new THREE.Vector4(0, 0, 0, 0) },       // Fluss im Umland eines Landes (welt/umland.js)
   uLandOrt: { value: 0 }, uWueste: { value: 0 }, uGruen: { value: 1 },          // 1, wenn der Schauplatz auf dem Festland liegt; Anteil Sand
   uFinster: { value: 0 },                                 // Sonnenfinsternis
   uDunkel: { value: 0 },                                  // Staub in der Luft nach einem Einschlag
   uBrand: { value: new THREE.Vector4(0, 0, 0, 0) },       // Feuersturm: x, z, Radius, Stärke
   uDruck: { value: new THREE.Vector4(0, 0, -100, 0) },    // Druckwelle: x, z, Radius, Stärke
   uAsche: { value: 0 }, uBlitzL: { value: 0 },
+  // Göttlicher Wille (welt/wille.js): geteiltes Meer (x, z, Richtung; Länge, Breite, offen), Laub (Blüte, Herbst), Gärten (x, z, Radius, Stärke)
+  uTeil: { value: new THREE.Vector4(0, 0, 1, 0) }, uTeilB: { value: new THREE.Vector4(20, 2.5, 0, 0) }, uJahr: { value: new THREE.Vector2(0, 0) }, uGarten: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) },
+  uStrom: { value: 1 },                                   // T11 Zufälle: 0 bei Stromausfall
 };
+
+// Die Erdkugel kann seltene Meereffekte erst zeigen, wenn ihre volle Fassung übersetzt ist (welt/erde.js). will: Jemand braucht sie bald
+export const MEER = { voll: true, will: false };
 
 export const RAUSCHEN = /* glsl */`
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

@@ -6,7 +6,7 @@ const GABEN = [
   [['die beste Keule der Jagd', 'krug'], ['einen Haufen Beeren, nur drei davon angebissen', 'korb'], ['den schönsten Stein des Strandes', 'krug']],
   [['die ersten Ähren der Ernte', 'garbe'], ['Körbe voller Früchte', 'korb'], ['einen Krug Honig und den Finger, der schon drin war', 'krug']],
   [['Öl und Wein', 'krug'], ['Brot, Feigen und Honig', 'korb'], ['eine Statue, die dir angeblich ähnlich sieht', 'krug']],
-  [['Kerzen und Weihrauch', 'kerze'], ['den zehnten Teil der Ernte', 'garbe'], ['einen goldenen Kelch', 'krug']],
+  [['Kerzen und Räucherwerk', 'kerze'], ['den zehnten Teil der Ernte', 'garbe'], ['einen Silberbecher', 'krug']],
   [['das erste Brot aus der neuen Fabrik', 'korb'], ['tausend Kerzen', 'kerze'], ['eine Glocke, die man bis zum Meer hört', 'krug']],
   [['ein Meer aus Blumen', 'korb'], ['ein Lichtermeer', 'kerze'], ['einen Kuchen mit sehr vielen Kerzen', 'kerze']],
   [['Früchte aus dem ersten Garten im All', 'korb'], ['Lichter, die man aus dem Weltraum sieht', 'kerze']],

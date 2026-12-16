@@ -1,31 +1,62 @@
 // Darstellung aller Lebewesen: je Form ein Instanz-Netz, Bewegung der Gliedmaßen im Shader.
 import * as THREE from 'three';
 import { U, RAUSCHEN, BEULE, kruemmung } from './gemeinsam.js';
-import { netzAus, mensch, saeuger, amphibie, fisch, faerbe, verbinde } from './koerper.js';
+import { netzAus, inSchritten, arbeite, saeuger, rind, schaf, amphibie, fisch, fuehre, faerbe, verbinde } from './koerper.js';
 import { G } from '../sim/gene.js';
-import { MODELLE, BILD, HAUTMUSTER } from './saurier.js';
-import { sichtbar } from '../sim/weltreiche.js';
+import * as S from './saurier.js';
+import * as T from './tiere.js';
+import { GANGTEIL, HALTUNGSTEIL, SPALTEN, HOEHE, KNOCHEN, LIEGE, LIEGEN, GANG, tafel, gehe } from './gang.js';
+import { Figuren } from './figuren.js';
+import { Instanzen } from './instanzen.js';
+import { FREI, tierLage, tierSchlaeft } from './haltung.js';
+import { hoehenlage } from '../sim/tagesablauf.js';
 import { GUETE } from './guete.js';
+import { alsTier } from '../sim/wille.js';
+import { trocken } from './wille.js';
+import { mitSchein } from './schein.js';
 
-const MAX = 460, { clamp } = THREE.MathUtils;
+const TAU = Math.PI * 2, { clamp, smoothstep } = THREE.MathUtils, MODELLE = { ...S.MODELLE, ...T.MODELLE }, BILD = { ...S.BILD, ...T.BILD };
+
+// Gangtafel als Textur: Der Shader mischt zwischen Phasen und Ausschlägen. uUhr steht in der Pause still.
+const GU = { uGang: { value: null }, uKnochen: { value: KNOCHEN }, uUhr: { value: 0 }, uLiege: { value: LIEGE }, uGlut: { value: 1 } };
+function gangtafel() {
+  const d = tafel(), h = new Uint16Array(d.length); for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
+  const t = new THREE.DataTexture(h, SPALTEN, HOEHE, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 
 const GELENKE = /* glsl */`
-attribute vec3 aArt; attribute vec4 aG1, aG2, iBew; attribute vec3 iHaut; attribute vec2 iPose;
-varying vec3 vObj; varying vec3 vArt; varying vec3 vMuster;
+attribute vec4 aG1, aG2, iBew; varying vec3 vObj; varying vec3 vArt; varying vec3 vMuster;
+#ifdef MENSCH
+attribute vec4 aArt, iPose, iGlied, iKleid; vec3 farbe(float f){ vec3 c = vec3(floor(f / 65536.0), mod(floor(f / 256.0), 256.0), mod(f, 256.0)) / 255.0; return c * c; }
+#else
+attribute vec3 aArt; attribute vec3 iHaut; attribute vec2 iPose;
+#endif
 void dreh(inout vec3 p, inout vec3 n, vec2 um, float w){ float c = cos(w), s = sin(w); p.yz -= um; p.yz = vec2(p.y*c - p.z*s, p.y*s + p.z*c) + um; n.yz = vec2(n.y*c - n.z*s, n.y*s + n.z*c); }
+uniform float uUhr;
+#ifdef MENSCH
+${HALTUNGSTEIL}
+#endif
+${GANGTEIL}
+${T.TIERGELENKE || 'bool bewegeTier(inout vec3 p, inout vec3 n){ return false; }'}
 void bewege(inout vec3 p, inout vec3 n){
-  if (aG1.z > 8.0) { float a = max(0.6 - p.z, 0.0); p.x += sin(p.z * 5.0 + iBew.x) * a * a * 0.17 * iBew.w; n.x -= 0.0; return; }
-  if (aG1.z > 4.5 && aG1.z < 5.5) { // Flügelschlag: innen und außen mit Verzögerung
-    float s = sign(p.x), d = max(abs(p.x) - aG1.x, 0.0), w1 = 0.10 + 0.52 * sin(iBew.x) * iBew.y, w2 = w1 - 0.08 + 0.45 * sin(iBew.x - 1.1) * iBew.y, innen = min(d, 1.4), aussen = max(d - 1.4, 0.0); p.y += sin(w1) * innen + sin(w2) * aussen; p.x = s * (aG1.x + cos(w1) * innen + cos(w2) * aussen); return; }
+  if (aG1.z > 19.5) { if (bewegeTier(p, n)) return; }
+  if (aG1.z > 13.5) { // Ruderflosse: schlägt auf und ab, die Vorderkante zieht voraus, Schub nach hinten
+    float s = sign(p.x), d = max(abs(p.x) - aG1.x, 0.0), ph = iBew.x + aG1.w, w = 0.62 * sin(ph) * iBew.y - 0.1, c = cos(ph) * iBew.y, sp = min(d * 1.2, 1.0);
+    p.y += (p.z - aG1.y + 0.35 * d) * 0.5 * c * sp; p.z += c * 0.32 * d; p.x = s * (min(abs(p.x), aG1.x) + cos(w) * d); p.y += sin(w) * d; float cw = cos(w), sw = sin(w) * s; n.xy = vec2(n.x * cw - n.y * sw, n.x * sw + n.y * cw); return; }
+  if (aG1.z > 12.5) { float a = smoothstep(1.2, 3.0, -p.z), v = smoothstep(1.4, 4.2, p.z); p.x += sin(iBew.x + p.z * 1.1) * 0.22 * a * iBew.w + sin(uUhr * 0.37 + iBew.x * 0.1) * 0.22 * v * v; return; }
+  if (aG1.z > 8.0) { // Wellen laufen zum Schwanz. Amphibien führen dazu ihre Füße, aG1.x = wie weit ein Punkt der Hand folgt
+    float a = max(0.6 - p.z, 0.0), hand = 0.0, zeile = floor(aG1.w * 0.1 + 0.0005) - 1.0; if (zeile > -0.5) { hand = aG1.x; vec4 w = gangwert(zeile, aG1.w - 10.0 * (zeile + 1.0)); p += hand * mix(vec3(0.0, w.y, w.x), vec3(-sign(p.x) * 0.13, 0.02, -0.17), iPose.x); }
+    if (aG1.z > 10.5) return;      // geführter Fuß ohne Körperwelle (Echse)
+    p.x += sin(p.z * 5.0 + iBew.x) * a * a * 0.17 * iBew.w * (1.0 - 0.8 * hand); return; }
+  if (aG1.z > 4.5 && aG1.z < 5.5) { // Flügelschlag: Der Außenflügel folgt verzögert und bleibt beim Abschlag fast gestreckt
+    float s = sign(p.x), d = max(abs(p.x) - aG1.x, 0.0), k = sin(iBew.x - 1.1), w1 = 0.10 + 0.52 * sin(iBew.x) * iBew.y, w2 = w1 - 0.08 + (k > 0.0 ? 0.2 : 0.5) * k * iBew.y, innen = min(d, 1.4), aussen = max(d - 1.4, 0.0), wn = mix(w1, w2, smoothstep(1.2, 1.7, d)) * s;
+    if (iPose.x > 0.0 && d > 0.0) { float f = iPose.x, w = -1.3 * f * smoothstep(0.0, 0.3, d), c = cos(w), q = sin(w); vec2 o = vec2(aG1.x, 0.2), r = vec2(abs(p.x), p.z) - o; r = vec2(r.x * c - r.y * q, r.x * q + r.y * c) * mix(1.0, 0.62, f); p.x = s * (r.x + o.x + 0.05 * f); p.z = r.y + o.y; p.y += 0.1 * f * smoothstep(0.0, 0.6, d); return; }
+    p.y += sin(w1) * innen + sin(w2) * aussen; if (d > 0.0) p.x = s * (aG1.x + cos(w1) * innen + cos(w2) * aussen); n.xy = vec2(n.x * cos(wn) - n.y * sin(wn), n.x * sin(wn) + n.y * cos(wn)); return; }
   if (aG1.z > 6.0) { p.z += sin(iBew.x * 2.0 + p.z * 13.0) * 0.06 * aG1.w; return; }
-  // iPose: x = Arme heben (0 bis 1), y = knien (0 bis 1)
-  float arm = step(1.3, aG1.x), bein = step(0.5, aG1.x) * (1.0 - arm);
-  if (aG2.z != 0.0) dreh(p, n, aG2.xy, aG2.z * max(sin(iBew.x + aG2.w), 0.0) * iBew.y + (arm > 0.5 ? -0.35 * iPose.x : 0.0) + bein * smoothstep(0.0, 0.2, abs(aG2.z)) * 1.62 * iPose.y);
-  if (aG1.z != 0.0) dreh(p, n, aG1.xy, aG1.z * sin(iBew.x + aG1.w) * iBew.y - arm * smoothstep(0.0, 0.3, abs(aG1.z)) * 2.75 * iPose.x);
-  if (iBew.z != 0.0) { float o = max(smoothstep(0.86, 1.12, position.y), arm); dreh(p, n, vec2(0.95, 0.0), iBew.z * o); }
-  #ifdef SAURIER
-    p.x += sin(iBew.x * 0.5 - p.z * 0.32) * 0.42 * smoothstep(1.2, 8.0, abs(p.z)) * iBew.w;
-  #endif
+  if (aG1.w > 9.5) { schreite(p, n); return; }
+  // Einfache Beine ohne Gangwerk: aG = (Drehpunkt y, z, Ausschlag, Phase). Die Phase läuft rückwärts, so beugt sich das Knie beim Vorschwingen.
+  if (aG2.z != 0.0) dreh(p, n, aG2.xy, aG2.z * max(sin(aG2.w - iBew.x), 0.0) * iBew.y);
+  if (aG1.z != 0.0) dreh(p, n, aG1.xy, aG1.z * sin(aG1.w - iBew.x) * iBew.y);
 }`;
 
 // Zeichnung je Tierart (iHaut ist bei Tieren frei): x = glatt, Streifen, Flecken oder Sattel, y = Stärke, z = Schmuck
@@ -35,42 +66,79 @@ vec3 zeichne(vec3 c, float takt, float tief, float hoch){ if (vMuster.y < 0.01) 
   c *= 1.0 + 0.15 * vMuster.z; return mix(c, c * 0.24, d * vMuster.y); }`;
 
 const MUSTER = {
-  mensch: /* glsl */`float g = n3(vObj * 46.0) * 0.6 + n3(vObj * vec3(150.0, 20.0, 150.0)) * 0.4; float stoff = smoothstep(0.4, 0.8, vArt.x); c *= mix(0.93 + 0.14 * g, 0.72 + 0.5 * g, stoff); falte = (n3(vObj * vec3(26.0, 7.0, 26.0)) * 0.02 + g * 0.004) * stoff; rauh = mix(0.74, 0.95, stoff);`,
+  // Gewebe, Streifen, Karos, Tupfen: vArt = (Stoff, Oberteil, Haut), vMuster.x = welches Muster
+  // 6 = Haar: Strähnen statt Gewebe. Haut bekommt Wangenrot, Lidfalten, Wimpern, Nasenlöcher, Knöchel; das Auge Iris und Glanzpunkt
+  mensch: /* glsl */`float g = n3(vObj * 46.0) * 0.6 + n3(vObj * vec3(150.0, 20.0, 150.0)) * 0.4, stoff = smoothstep(0.02, 0.1, vArt.x), px = fwidth(vObj.y) + fwidth(vObj.x), nahm = smoothstep(0.02, 0.006, px), oberteil = smoothstep(0.5, 0.9, vArt.y / max(vArt.x, 0.001)), haut = smoothstep(0.35, 0.8, vArt.z); falte = 0.0;
+    if (vMuster.x > 5.5) { // Haar
+      float straehne = n3(vec3(vObj.x * 120.0, vObj.y * 9.0 + n3(vObj * 14.0) * 2.0, vObj.z * 120.0)), buendel = n3(vec3(vObj.x * 42.0, vObj.y * 5.0, vObj.z * 42.0)); if (oberteil > 0.5) { c *= 0.50 + 0.62 * mix(0.55, straehne, nahm) + 0.34 * buendel; c = mix(c, c * 0.55, smoothstep(1.62, 1.50, vObj.y) * 0.5); falte = straehne * 0.0012 + buendel * 0.006; rauh = 0.46 + 0.2 * straehne; } else rauh = 0.7;
+    } else {
+    if (vMuster.x > 0.5 && oberteil > 0.0) { float d = 0.0; vec2 q = vec2(atan(vObj.x, vObj.z + 0.001) * 0.14, vObj.y); if (vMuster.x < 1.5) d = smoothstep(0.42, 0.5, abs(fract(q.y * 15.0) - 0.5) * 2.0 - 0.1); else if (vMuster.x < 2.5) d = smoothstep(0.6, 0.7, abs(fract(q.x * 24.0) - 0.5) * 2.0); else if (vMuster.x < 3.5) d = 0.5 * step(0.5, fract(q.y * 13.0)) + 0.5 * step(0.5, fract(q.x * 26.0)); else if (vMuster.x < 4.5) d = smoothstep(0.3, 0.22, length(fract(q * 21.0) - 0.5)); else d = step(0.0, vObj.y - 1.2 - 0.02 * sin(q.x * 40.0));
+      c = mix(c, mix(c * 0.35, vec3(0.75, 0.72, 0.66), step(dot(c, vec3(0.333)), 0.16)), d * 0.75 * oberteil * max(nahm, 0.35)); }
+    if (stoff > 0.01 && haut < 0.5 && nahm < 0.02) { c *= 0.90 + 0.12 * g; rauh = 0.93; }
+    else if (stoff > 0.01 && haut < 0.5) { // Falten: Zug an Schultern, Ellbogen, Taille und Knie, lange Bahnen im Rock. Täler dunkler, Grate heller
+      vec3 p = vObj; float w = n3(p * 6.0) * 1.6, rock = smoothstep(1.0, 0.75, p.y) * smoothstep(0.10, 0.17, length(p.xz)), a = atan(p.x, p.z);
+      float quer = 1.0 - abs(2.0 * n3(vec3(p.x * 9.0 + w, p.y * 17.0 + abs(p.x) * 15.0 + w * 1.6, p.z * 9.0)) - 1.0), lang = 1.0 - abs(2.0 * n3(vec3(sin(a) * 5.5, p.y * 1.6 + w * 0.3, cos(a) * 5.5)) - 1.0), weich0 = n3(vec3(p.x * 15.0, p.y * 6.0, p.z * 15.0));
+      float zug = 0.30 + 0.70 * max(max(exp(-pow((p.y - 1.06) / 0.07, 2.0)), exp(-pow((p.y - 1.38) / 0.07, 2.0)) * smoothstep(0.08, 0.16, abs(p.x))), max(exp(-pow((p.y - 1.15) / 0.06, 2.0)) * smoothstep(0.18, 0.21, abs(p.x)), exp(-pow((p.y - 0.50) / 0.09, 2.0)) + exp(-pow((p.y - 0.14) / 0.06, 2.0))));
+      float f = mix(quer * quer * zug + weich0 * 0.45, lang * 1.15 + weich0 * 0.25, rock); c *= (0.80 + 0.30 * smoothstep(0.10, 0.90, f)) * (0.95 + 0.10 * g); falte = f * mix(0.0045, 0.012, rock) + g * 0.0012 * nahm; rauh = 0.93; c += c * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0) * 0.35;      // Fussel am Umriss
+    } else if (haut > 0.0) {
+      float fl = n3(vObj * 24.0), po = n3(vObj * 210.0); c *= mix(vec3(0.93, 0.96, 0.97), vec3(1.07, 1.0, 0.97), fl); c *= 1.0 + (po - 0.5) * 0.10 * nahm; falte = po * 0.0006 * nahm + fl * 0.0012; rauh = 0.52 + 0.14 * fl;
+      float ax = abs(vObj.x), y = vObj.y; if (y > 1.55 && vObj.z > 0.02) {
+        #define FLECK(mx, my, rx, ry) exp(-(pow((ax - mx) / rx, 2.0) + pow((y - my) / ry, 2.0)))
+        c = mix(c, c * vec3(1.16, 0.80, 0.76), 0.50 * FLECK(0.044, 1.652, 0.020, 0.016) + 0.45 * FLECK(0.0, 1.660, 0.012, 0.009)); c *= 1.0 - 0.30 * FLECK(0.033, 1.697, 0.021, 0.010) - 0.16 * FLECK(0.030, 1.676, 0.016, 0.0045);
+        float bo = 1.6955 - (ax - 0.0335) * (ax - 0.0335) * 16.0, an = smoothstep(0.0185, 0.015, abs(ax - 0.0335)); c *= 1.0 - 0.78 * an * smoothstep(0.0026 + px, 0.0008, abs(y - bo)) * step(0.085, vObj.z); c *= 1.0 - 0.28 * an * smoothstep(0.0020 + px, 0.0004, abs(y - bo - 0.0062));
+        c *= 1.0 - 0.80 * smoothstep(0.0048, 0.0018, length(vec2((ax - 0.0068) * 0.9, y - 1.6475))) * step(0.108, vObj.z); c *= 1.0 - 0.14 * smoothstep(0.004, 0.0, abs(ax - 0.026 - (1.648 - y) * 0.35)) * smoothstep(1.615, 1.63, y) * smoothstep(1.655, 1.645, y);      // Nasenlöcher, Falte zum Mundwinkel
+        c = mix(c, c * vec3(0.94, 0.64, 0.60), FLECK(0.0, 1.622, 0.020, 0.0075) * 0.6); c *= 1.0 - 0.62 * smoothstep(0.0015 + px * 0.6, 0.0003, abs(y - 1.6222 + ax * ax * 4.0)) * smoothstep(0.024, 0.019, ax); }
+      else if (y < 0.86 && ax > 0.2) { float kn = fract(vObj.y * 34.0); c = mix(c, c * vec3(1.10, 0.84, 0.80), smoothstep(0.80, 0.77, y) * 0.4); c *= 1.0 - 0.10 * smoothstep(0.12, 0.0, abs(kn - 0.5)) * nahm; }      // Hände: Fingerkuppen röter, Knöchel
+    } else if (vArt.x < 0.05 && vObj.y > 1.67 && vObj.y < 1.705 && vObj.z > 0.085 && abs(vObj.x) < 0.052 && dot(c, vec3(0.333)) > 0.3) { // Auge
+      vec2 q = vec2(abs(vObj.x) - 0.0335, vObj.y - 1.6885); float d = length(q), zufall = fract(vMuster.z * 7.13); vec3 iris = zufall < 0.62 ? vec3(0.075, 0.032, 0.012) : zufall < 0.78 ? vec3(0.13, 0.085, 0.025) : zufall < 0.9 ? vec3(0.07, 0.14, 0.20) : vec3(0.07, 0.12, 0.05); iris *= 0.7 + 0.8 * smoothstep(0.0025, 0.0055, d) * n2(vec2(atan(q.y, q.x) * 9.0, 3.0));
+      c *= mix(vec3(1.0, 0.86, 0.82), vec3(1.0), smoothstep(0.016, 0.009, abs(q.x))); c *= 0.62 + 0.38 * smoothstep(0.009, 0.001, q.y); c = mix(c, iris, smoothstep(0.0066, 0.0058, d)); c = mix(c, vec3(0.004), smoothstep(0.0030, 0.0024, d)); c += vec3(0.85) * smoothstep(0.0019, 0.0008, length(q - vec2(0.0024, 0.0026))); rauh = 0.12; }
+    else rauh = 0.7; }`,
   fell: /* glsl */`c = zeichne(c, 22.0, 0.55, 0.95); float h = n3(vObj * vec3(95.0, 60.0, 26.0)), gr = n3(vObj * 5.0); c *= (0.62 + 0.62 * h) * (0.8 + 0.4 * gr); c = mix(c, c * 0.62, smoothstep(0.86, 1.05, vObj.y) * 0.6); falte = h * 0.012; rauh = 0.96;`,
   schuppen: /* glsl */`c = zeichne(c, 26.0, -0.02, 0.12); vec2 q = vec2(vObj.z * 30.0, vObj.y * 34.0); q.x += floor(mod(floor(q.y), 2.0)) * 0.5; vec2 f = fract(q) - vec2(0.35, 0.5); float s = smoothstep(0.62, 0.35, length(f * vec2(0.9, 1.0)));
     float flanke = smoothstep(0.0, 0.5, vArt.x); c *= mix(1.0, 0.68 + 0.5 * s, flanke); c = mix(c, c * 0.32, smoothstep(0.03, 0.16, vObj.y)); c = mix(c, c * 0.5, smoothstep(0.55, 0.72, n3(vObj * vec3(3.0, 4.0, 13.0))) * flanke); c += 0.10 * s * flanke; falte = s * 0.006; rauh = 0.26;`,
   haut: /* glsl */`c = zeichne(c, 24.0, 0.14, 0.3); float fl = smoothstep(0.52, 0.66, n3(vObj * 12.0)), w = n3(vObj * 60.0); c *= 0.8 + 0.4 * w; c = mix(c, c * 0.26, fl * smoothstep(0.1, 0.2, vObj.y) * vArt.x); falte = w * 0.008; rauh = 0.34;`,
-  saurier: HAUTMUSTER,
+  saurier: S.HAUTMUSTER,
+  ...T.MUSTER,      // eigene Zeichnung je neuer Art aus tiere.js
   zelle: /* glsl */`float w = n3(vObj * 24.0); c *= 0.8 + 0.4 * w; falte = w * 0.01; rauh = 0.35;`,
 };
 
 function material(muster) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: muster === 'schuppen' || muster === 'saurier' ? THREE.DoubleSide : THREE.FrontSide }); if (muster === 'saurier') m.defines.SAURIER = 1;
+  const mensch = muster === 'mensch';
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: muster === 'schuppen' || muster === 'saurier' ? THREE.DoubleSide : THREE.FrontSide }); if (muster === 'saurier') m.defines.SAURIER = 1; if (mensch) m.defines.MENSCH = 1; m.customProgramCacheKey = () => `wesen-${muster}`;      // sonst teilen sich alle Muster das zuerst übersetzte Programm
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, gP = position; bewege(gP, objectNormal); vObj = position; vArt = aArt; vMuster = iHaut;')
+    Object.assign(s.uniforms, GU); s.uniforms.uNacht = U.uNacht; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`)
+      .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal, gP = position; bewege(gP, objectNormal); vObj = position; ${mensch ? 'vArt = vec3(aArt.x + aArt.y + aArt.w, aArt.x, aArt.z); vMuster = vec3(floor(iKleid.w / 262144.0), 0.0, fract(iKleid.z * 0.000731));' : 'vArt = aArt; vMuster = iHaut;'}`)
       .replace('#include <begin_vertex>', 'vec3 transformed = gP;')
-      .replace('#include <color_vertex>', `vColor = vec4(color + iHaut * aArt.z, 1.0);
+      .replace('#include <color_vertex>', `vColor = vec4(color + ${mensch ? 'farbe(iKleid.x) * aArt.y + farbe(iKleid.z) * aArt.z + farbe(iKleid.y) * aArt.w' : 'iHaut * aArt.z'}, 1.0);
         #ifdef USE_INSTANCING_COLOR
           vColor.rgb += instanceColor.rgb * aArt.x;
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vObj, vArt; float falte, rauh; ${RAUSCHEN} ${BEULE} ${['fell', 'haut', 'schuppen'].includes(muster) ? ZEICHNUNG : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vObj, vArt; uniform float uNacht; float falte, rauh; ${RAUSCHEN} ${BEULE} ${['fell', 'haut', 'schuppen'].includes(muster) ? ZEICHNUNG : ''}${mensch ? 'varying vec3 vMuster;' : ''}`)
       .replace('#include <color_fragment>', `diffuseColor *= vColor; { vec3 c = diffuseColor.rgb; ${MUSTER[muster]} diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rauh;')
-      .replace('#include <normal_fragment_maps>', 'normal = beule(normal, falte, 1.0);');
+      .replace('#include <normal_fragment_maps>', 'normal = beule(normal, falte, 1.0);')
+      // Nachts bleiben Gestalten lesbar: ein Hauch Himmelslicht und ein heller Saum am Umriss, wie bei Mondschein
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uNacht > 0.05) { float saum = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.055, 0.070, 0.105) + vec3(0.010, 0.014, 0.024) * saum * saum) * uNacht; }${mensch ? '\nif (vArt.z > 0.4 && vMuster.x < 5.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.085, 0.022, 0.010) * (1.0 - 0.85 * uNacht);      // Licht, das unter der Haut weiterläuft' : ''}`);
   };
+  return mitSchein(m);
+}
+// Was leuchtet, braucht kein Licht von außen: Flammen, Lampen, Bildschirme. Nachts heller, damit es glüht
+function lichtMaterial() {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }); m.defines = { MENSCH: 1 };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, GU); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uGlut;\n${GELENKE}`).replace('#include <begin_vertex>', 'vec3 transformed = position, egal = normal; bewege(transformed, egal);').replace('#include <color_vertex>', 'vColor = vec4(color * uGlut, 1.0);'); };
   return m;
 }
-function schattenMaterial(saurier) {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: saurier ? THREE.DoubleSide : THREE.FrontSide }); if (saurier) m.defines = { ...m.defines, SAURIER: 1 };
-  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`).replace('#include <begin_vertex>', 'vec3 transformed = position, egal = normal; bewege(transformed, egal);'); };
+function schattenMaterial(saurier, mensch) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: saurier ? THREE.DoubleSide : THREE.FrontSide }); if (saurier) m.defines = { ...m.defines, SAURIER: 1 }; if (mensch) m.defines = { ...m.defines, MENSCH: 1 };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, GU); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`).replace('#include <begin_vertex>', 'vec3 transformed = position, egal = normal; bewege(transformed, egal);'); };
   return m;
 }
 // Durchscheinende Zellhaut: klar in der Mitte, dichter am Rand, körniges Plasma
 function hautMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.14, envMapIntensity: 1.6 });
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`)
+    Object.assign(s.uniforms, GU); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`)
       .replace('#include <begin_vertex>', 'vObj = position; vArt = aArt; vec3 transformed = position + normal * (sin(iBew.x * 0.45 + position.z * 8.0) * 0.016 + sin(iBew.x * 0.3 + position.x * 11.0) * 0.010);')
       .replace('#include <color_vertex>', 'vColor = vec4(1.0);\n#ifdef USE_INSTANCING_COLOR\n vColor.rgb *= instanceColor.rgb;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vObj, vArt; ${RAUSCHEN}`)
@@ -107,138 +175,172 @@ function kolonie() {
   return { haut, kern: verbinde(t) };
 }
 
-// Frühe Völker färben alles in ihrer Farbe, in der Moderne trägt jeder, was er will
-const STOFFE = ['#c9c3b6', '#2b3444', '#6e7f8f', '#8a3b2e', '#39513a', '#b79a5b', '#4a4a4f', '#dcd9d2', '#54708c', '#7a5566', '#1f2226', '#a8593a'].map((f) => new THREE.Color(f));
-function kleid(c, v, zufall) { const z = zufall - Math.floor(zufall), q = (zufall * 7.31) % 1; if ((v.stufe || 0) >= 4) { if (z > 0.3) c.copy(STOFFE[Math.floor(q * STOFFE.length)]); } else c.lerp(STOFFE[q < 0.5 ? 0 : 5], z * 0.45); c.multiplyScalar(0.75 + q * 0.5); }
-const HAUTTOENE = ['#8a5a3c', '#a87350', '#6b4430', '#c08a64', '#54352a', '#d0a17c', '#7a4d35'].map((f) => new THREE.Color(f));
-
 // Jede Tierart hat ihre Farbe und Zeichnung, jedes Tier weicht ein wenig davon ab
-const KAHL = new THREE.Color(0, 0, 0), KERAMIK = new THREE.Color(0.86, 0.9, 0.94), TUERKIS = new THREE.Color('#1f8f92'), zeichnung = new THREE.Color();
+const zeichnung = new THREE.Color(), HELL = new THREE.Color(1.6, 1.3, 0.7);
+// Ab welcher Bildhöhe in Punkten ein Tier sein feines Netz bekommt
+const NAH_TIER = GUETE.fein <= 1 ? 46 : GUETE.fein < 1.5 ? 64 : 100;
+// Kranke Tiere verlieren ihre Farbe, statt grün zu werden
+const blass = (c) => { const g = (c.r * 0.3 + c.g * 0.5 + c.b * 0.2) * 1.15 + 0.015; c.r += (g * 1.04 - c.r) * 0.62; c.g += (g - c.g) * 0.62; c.b += (g * 0.92 - c.b) * 0.62; };
 function farbton(g, art) { let f = g[G.FARBE]; if (art) { const a = art.gene[G.FARBE]; let d = f - a; d -= Math.round(d); f = a + d * 0.3; } return f - Math.floor(f); }
+
+const VIEH = { rind, schaf }, OHNE_MASZ = { vorn: 1, hinten: -1, breit: 0.5, hoch: 1, tief: 0 };
+const FISCH = { gang: 'schwimm', schritt: 1.25 }, OHNE = { masz: 0.5, ton: [0.1, 0.3, 0.3], gang: 'lauf', schritt: 2 };
 
 export class WesenBild {
   constructor(szene) {
-    const tiefe = schattenMaterial(), z = zelle(), k = kolonie();
-    const netz = this._netz = (g, m, schatten, MAX = 460, tiefe_ = tiefe) => {
-      const n = new THREE.InstancedMesh(g, m, MAX); n.setColorAt(0, new THREE.Color()); n.count = 0; n.frustumCulled = false; n.castShadow = !!schatten; n.receiveShadow = true; if (schatten) n.customDepthMaterial = tiefe_;
-      g.setAttribute('iBew', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('iPose', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('iHaut', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage));
-      szene.add(n); return n;
-    };
-    const mz = material('zelle'), mm = material('mensch'), mh = hautMaterial();
-    this.netze = {
-      zelleKern: netz(z.kern, mz), kolonieKern: netz(k.kern, mz), zelleHaut: netz(z.haut, mh), kolonieHaut: netz(k.haut, mh),
-      fisch: netz(fisch(), material('schuppen'), true), amphibie: netz(amphibie(), material('haut'), true), saeuger: netz(saeuger(), material('fell'), true),
-      urmensch: netz(mensch('fell'), mm, true), antik: netz(mensch('tunika'), mm, true), modern: netz(mensch('modern'), mm, true),
-      antikMenge: netz(mensch('tunika', 2), mm, true, GUETE.menge), modernMenge: netz(mensch('modern', 2), mm, true, GUETE.menge),
-    };
+    GU.uGang.value ||= gangtafel(); this.szene = szene; this.netze = {}; this.tiefe = schattenMaterial(); const z = zelle(), k = kolonie(), mz = material('zelle'), mh = hautMaterial(), sch = material('schuppen'), ha = material('haut'), fe = material('fell');
+    const netz = (name, g, m, schatten = true, zahl = 96) => this._netz(name, g, m, schatten, zahl);
+    netz('zelleKern', z.kern, mz, false); netz('kolonieKern', k.kern, mz, false); netz('zelleHaut', z.haut, mh, false); netz('kolonieHaut', k.haut, mh, false);
+    // Jede Gestalt zweimal: fein für nah, grob für fern. Es ist immer dasselbe eine Tier
+    netz('fisch', fisch(), sch); netz('fischFern', fisch(2.4), sch, true, 128); netz('amphibie', amphibie(), ha); netz('amphibieFern', amphibie(2.5), ha, true, 128); netz('saeuger', saeuger(), fe); netz('saeugerFern', saeuger(2.5), fe, true, 128); this.fell = fe;
+    this.menschen = new Figuren(szene, { mensch: material('mensch'), licht: lichtMaterial(), schatten: schattenMaterial(false, true) });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.9, depthTest: false }));
     this.ring.renderOrder = 9; this.ring.visible = false; szene.add(this.ring);
     this.orte = new Map();      // id -> Bildposition, für Auswahl und Kamera
-    this.gang = new Map();
+    this.gang = new Map(); this.uhr = 0; this.masse = {}; this.baut = new Map(); this.arten = new Map(); this.nr = 0; this.gezeigt = 0;
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
+    this.kegel = new THREE.Frustum(); this.pv = new THREE.Matrix4(); const E = this.kegel.planes;
+    this.B = { gang: this.gang, welle: null, sicht: (x, y, z, r) => { if (!this.kam) return true; for (let i = 0; i < 4; i++) { const n = E[i].normal; if (n.x * x + n.y * y + n.z * z + E[i].constant < -r) return false; } return true; } };
+  }
+  _netz(name, g, m, schatten, zahl, tiefe = this.tiefe) { return this.netze[name] = new Instanzen(this.szene, name, g, m, schatten, zahl, FELDER, tiefe); }
+  _setze(name, ph, g, beug, wind, haut, kopf = 0, liegt = 0) {
+    const n = this.netze[name], j = n.platz(), A = n.A, e = this.m.elements, c = this.c; for (let i = 0; i < 16; i++) A[j + i] = e[i]; A[j + 16] = c.r; A[j + 17] = c.g; A[j + 18] = c.b; A[j + 19] = ph; A[j + 20] = g; A[j + 21] = beug; A[j + 22] = wind; A[j + 23] = kopf; A[j + 24] = liegt; A[j + 25] = haut ? haut.r : 1; A[j + 26] = haut ? haut.g : 1; A[j + 27] = haut ? haut.b : 1;
   }
 
-  // Saurier entstehen erst, wenn die Welt sie braucht
-  saurier(art) { if (!this.netze[art]) { this.sm ||= material('saurier'); this.st ||= schattenMaterial(true); this.netze[art] = this._netz(MODELLE[art](), this.sm, true, 20, this.st); } return this.netze[art]; }
+  // Winzige Platzhalter für alle Stoffe, die sonst erst mitten im Spiel zum ersten Mal auftreten: gebaut wie die echten Netze, also mit denselben Shadern, gezeichnet werden sie nie (ui/vorwaermen.js)
+  proben() {
+    const ablage = new THREE.Group(), g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['aG1', 4], ['aG2', 4], ['aArt', 3]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n)); this.st ||= schattenMaterial(true);
+    const probe = (stoff, schatten, tiefe) => { const n = new Instanzen(ablage, 'probe', g.clone(), stoff, schatten, 1, FELDER, tiefe).n; ablage.remove(n); return n; }, F = this.menschen.stoffe, N = (...l) => l.map((k) => this.netze[k].n);
+    const arten = ['qualle', 'krake', 'hai', 'echse', 'raptor', 'schildkroete', 'meer', 'urvogel', 'moewe', 'adler', 'wal'], art = (a) => { const m = this._stoff(a); return probe(m, !m.transparent, this.st); };
+    return { zellen: N('zelleKern', 'zelleHaut', 'kolonieKern', 'kolonieHaut'), tiere: [...N('fisch', 'amphibie'), ...arten.map(art), ...N('saeuger')], menschen: [probe(F.mensch, true, F.schatten), probe(F.licht, false, F.schatten)] };
+  }
+  // Haut und Schatten einer Bauart, je einmal
+  _stoff(art) { const l = this.stoffe ||= {}; return l[art] ||= T.MUSTER?.[art] ? (T.tierMaterial || ((m) => m))(material(art), art) : art === 'meer' && T.tierMaterial ? T.tierMaterial(material('saurier'), art) : (this.sm ||= material('saurier')); }
+  // Saurier und andere Arten: erst das grobe Netz, dann das feine, beides in kleinen Stücken. Auch der Meeressaurier scheint durchs Wasser wie die Tiere aus tiere.js. Ohne Modell bleibt die Art unsichtbar.
+  *_koerper(art) {
+    const fein = GUETE.fein, baue = (mal) => () => { const alt = GUETE.fein; GUETE.fein = fein * mal; try { const g = MODELLE[art]?.() || null; if (g && art === 'echse') fuehre(g, art, 0.036, 0.138); return g; } finally { GUETE.fein = alt; } }, vieh = VIEH[art], haut = vieh ? this.fell : this._stoff(art); this.st ||= schattenMaterial(true);
+    for (const [name, mal, zahl] of [[`${art}Fern`, 2.3, 48], [art, 1, 24]]) { const g = yield* inSchritten(vieh ? () => vieh(mal > 1 ? 2.4 : 1) : baue(mal)); if (!g) break; g.computeBoundingBox(); const b = g.boundingBox; this.masse[art] = { vorn: b.max.z, hinten: b.min.z, breit: b.max.x, hoch: b.max.y, tief: b.min.y }; this._netz(name, g, haut, !haut.transparent, zahl, vieh ? this.tiefe : this.st); yield; }
+    this.masse[art] ||= { ...OHNE_MASZ };
+  }
+  // Ein Stück weiterbauen. eilig: steht schon im Bild. Rückgabe: ob noch etwas zu tun ist
+  baueKoerper(ms = 2) {
+    const l = this.baut; if (!l.size) return false; let art = null; for (const [k, j] of l) if (art === null || j.eilig && !l.get(art).eilig) art = k; const j = l.get(art);
+    try { if (arbeite(j.g, j.eilig ? Math.max(ms, 6) : ms).done) l.delete(art); } catch (x) { console.warn('Modell fehlt:', art, x); this.masse[art] ||= { ...OHNE_MASZ }; l.delete(art); } return l.size > 0;
+  }
+  // Das Netz einer Art, sobald es eines gibt, notfalls vorerst das grobe
+  koerper(art, eilig = true) { const n = this.netze[art]; if (n) return n; const j = this.baut.get(art); if (j) { if (eilig) j.eilig = true; } else if (!this.masse[art]) this.baut.set(art, { g: this._koerper(art), eilig }); return this.netze[`${art}Fern`] || null; }
+  // Alle Arten, die es in dieser Welt geben kann, in Ruhe vorbauen
+  aufVorrat() { for (const art of [...Object.keys(MODELLE), ...Object.keys(VIEH)]) this.koerper(art, false); }
 
-  bild(sim, a, zeit, dist, auswahl) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), hell = new THREE.Color(1.6, 1.3, 0.7);
-    const n = this.netze; for (const k in n) n[k].count = 0;
-    const lupe = clamp(dist / 55, 1, 2.4), w = sim.welt, meer = U.uMeer.value, welle = U.uWelle.value, dt = Math.min(0.1, Math.max(0, zeit - (this.zeit ?? zeit))); this.zeit = zeit;
-    this.orte.clear(); this.ring.visible = false;
-    const gang = new Map(), arten = new Map(sim.arten.map((q) => [q.id, q]));
-    // Jede KI-Figur führt eine Gruppe an: So viele Begleiter kommen auf jede
-    const mehr = Math.max(0, sichtbar(sim) / Math.max(1, sim.menschen) - 1); this.gezeigt = sim.menschen;
-    const setze = (netz, ph, g, beug, wind, haut, arme = 0, knie = 0) => {
-      const i = netz.count; if (i >= netz.instanceMatrix.count) return false; netz.setMatrixAt(i, m); netz.setColorAt(i, c); netz.geometry.attributes.iBew.setXYZW(i, ph, g, beug, wind); netz.geometry.attributes.iPose.setXY(i, arme, knie);
-      if (haut) netz.geometry.attributes.iHaut.setXYZ(i, haut.r, haut.g, haut.b); netz.count++; return true;
-    };
-    for (const o of sim.wesen) {
-      const x = o.px + (o.x - o.px) * a, z = o.pz + (o.z - o.pz) * a, h = w.h(x, z), g = o.gene, gr = g[G.GROESSE];
-      // Schrittphase und Blickrichtung laufen weich mit
-      const st = this.gang.get(o.id) || { ph: o.id * 1.7, g: 0, r: o.r };
-      const lauf = Math.min(1, o.tempo * 6); st.g += (lauf - st.g) * Math.min(1, dt * 8); st.r += Math.atan2(Math.sin(o.r - st.r), Math.cos(o.r - st.r)) * Math.min(1, dt * 7); st.ph += dt * (2.2 + st.g * 8); gang.set(o.id, st);
-      if (o.art) {
-        const B = BILD[o.art], netz = this.saurier(o.art), fliegt = o.art === 'flug', k = Math.min(1, 0.35 + o.alter / 420) * B.masz * clamp(dist / 90, 1, 1.6) * (0.92 + (o.id % 7) * 0.025), t = zeit + o.id * 1.7, gleit = THREE.MathUtils.smoothstep(Math.sin(t * 0.55), -0.5, 0.4);
-        const grund = kruemmung(x, z) + Math.max(h, meer), yy = fliegt ? kruemmung(x, z) + Math.max(h, meer + 1) * 0.6 + 6.5 + (o.id % 5) * 0.9 + Math.sin(t * 0.45) * 1.5 : o.art === 'meer' ? kruemmung(x, z) + meer - 0.12 + Math.sin(t * 0.9) * 0.08 : grund - (h < meer ? Math.min(0.9, meer - h) : 0);
-        const neigt = fliegt ? Math.atan2(Math.sin(o.r - st.r), Math.cos(o.r - st.r)) * 0.9 : 0, frei = { langhals: 0.34, stachel: 0.5, dreihorn: 0.6, trex: 0.62, raptor: 1.25, flug: 0.75, meer: 0.5 }[o.art];
-        c.setHSL(B.ton[0] + (g[G.FARBE] - 0.5) * 0.05, B.ton[1], B.ton[2] * (0.82 + (o.id % 5) * 0.09)); if (o.krank) c.lerp(new THREE.Color('#7f9a2c'), 0.6);
-        m.compose(p.set(x, yy, z), q.setFromEuler(e.set(fliegt ? -0.06 + Math.cos(t * 0.45) * 0.1 : 0, Math.PI / 2 - st.r, THREE.MathUtils.clamp(neigt, -0.7, 0.7))), s.setScalar(k)); setze(netz, st.ph * frei, fliegt ? 0.18 + 0.82 * gleit : o.art === 'meer' ? 0.8 : st.g, 0, fliegt ? 0 : 0.35 + st.g * 0.65, null);
-        this.orte.set(o.id, { x, y: yy + (fliegt ? 0 : k * 2.2), z }); if (o.id === auswahl) { this.ring.visible = true; this.ring.position.set(x, grund + 0.1, z); this.ring.scale.setScalar(2.6); } continue;
-      }
-      const jung = Math.min(1, 0.5 + o.alter / 160), imWasser = h < meer, t = zeit + o.id * 1.7, v = o.volk >= 0 ? sim.volk(o.volk) : null;
-      let y = kruemmung(x, z) + (imWasser ? meer : h), k = jung * lupe, neig = 0, roll = 0, breit = 1, hoch = 1, lang = 1, beug = 0, netz, haut = null, arme = 0, knie = 0;
-      if (imWasser && welle.w > 0) { const d = x * welle.x + z * welle.y - welle.z; y += welle.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)); }
-      const f = v ? 5 : Math.min(o.form, 5);
-      const ton = v ? 0 : farbton(g, arten.get(o.sippe)), zier = g[G.ZIER], eigen = ((Math.abs(o.sippe) * 0.618) % 1);
-      if (v) c.setHSL(v.farbe === 0.03 ? 0.985 : v.farbe, 0.72, 0.30); else if (f < 2) c.setHSL(0.12 + g[G.FARBE] * 0.5, 0.62, 0.48); else if (f === 2) c.setHSL(ton, 0.38 + zier * 0.5, 0.42); else if (f === 3) c.setHSL(0.23 - 0.17 * Math.cos(ton * 6.28318), 0.48 + zier * 0.2, 0.17 + eigen * 0.1); else if (f === 4) c.setHSL(0.0775 - 0.0425 * Math.cos(ton * 6.28318), 0.42 + zier * 0.25, 0.1 + eigen * 0.2); else c.set('#6b4a33');
-      if (f > 1 && f < 5) { haut = zeichnung.setRGB(Math.abs(o.sippe * 7) % 4, 0.5 + 0.45 * zier, zier); breit = 0.84 + 0.3 * g[G.MUSKEL]; hoch = 0.9 + 0.26 * g[G.KOST] * g[G.LAND]; lang = 0.95 + 0.22 * g[G.JAGD]; }
-      if (o.linie === 1) { c.setRGB(0.8, 0.86, 0.9); k *= 1.06; } else if (v && !o.char) { kleid(c, v, o.id * 0.618); if (o.linie === 2) c.lerp(TUERKIS, 0.55); } else if (o.char) { c.multiplyScalar(1.5); k *= 1.12; }   // Charaktere tragen die reine Volksfarbe und sind etwas größer
-      if (o.krank) c.lerp(new THREE.Color('#7f9a2c'), 0.75);
-      if (o.segen > 0) c.lerp(hell, 0.3);
-      if (f < 2) { y += 0.04 + Math.sin(t * 1.6) * 0.03; k *= (0.8 + gr * 0.9) * (f ? 1.1 : 1); roll = Math.sin(t * 0.6) * 0.4; }
-      else if (f === 2) { y += -0.07 + Math.sin(t * 2) * 0.05; k *= 0.62 + gr * 0.7; netz = n.fisch; }
-      else if (f === 3) { y += imWasser ? -0.1 : 0; k *= 0.5 + gr * 0.6; netz = n.amphibie; }
-      else if (f === 4) { k *= 0.5 + gr * 0.45; y += Math.abs(Math.sin(st.ph)) * 0.04 * st.g; if (imWasser) y -= 0.3 * k; netz = n.saeuger; if (st.g < 0.15) beug = 0; }
-      else {
-        k *= 0.5 * (0.91 + g[G.GROESSE] * 0.16 + (o.id % 5) * 0.01); breit = 0.93 + 0.14 * g[G.MUSKEL]; haut = o.linie === 1 ? KERAMIK : HAUTTOENE[o.id % HAUTTOENE.length];
-        const stufe = v?.stufe || 0; netz = o.linie === 1 ? n.modern : !v || v.wissen < 60 ? n.urmensch : stufe < 4 ? n.antik : n.modern;
-        y += Math.abs(Math.sin(st.ph)) * 0.025 * st.g; if (imWasser) y = kruemmung(x, z) + Math.max(h, meer - 1.1 * k);
-        if (o.tat === 3 && st.g < 0.3) { knie = 1; beug = 0.45 + Math.sin(t * 1.3) * 0.35; } if (o.tat === 1 && st.g < 0.3) beug = 0.35 + Math.abs(Math.sin(t * 4)) * 0.35; if (o.tat === 0 && st.g < 0.3) beug = 0.8 + Math.sin(t * 2) * 0.15;
-      }
-      if (v && !imWasser) {
-        // Andacht: gemeinsam die Arme heben, dann tief verneigen. Alle im selben Takt.
-        if (o.betet) { const u = (zeit * 0.22) % 1, auf = THREE.MathUtils.smoothstep(u, 0.04, 0.22) * (1 - THREE.MathUtils.smoothstep(u, 0.42, 0.56)), ab = THREE.MathUtils.smoothstep(u, 0.5, 0.66) * (1 - THREE.MathUtils.smoothstep(u, 0.86, 1)); knie = 1; arme = auf + ab * 0.55; beug = ab * 1.45 - auf * 0.18; }
-        else if (o.kommt && v.andacht > 0 && v.gabe && o.andachtNr === v.andachtNr && o.id % 2 === 0) arme = 0.42;
-        const re = o.re && sim.takt >= o.re.ab ? o.re : null;
-        if (re && re.art !== 'flucht' && re.art !== 'herbei') {
-          const hin = Math.min(1, (re.von = (re.von || 0) + dt * 4));
-          if (re.art === 'jubel') { arme = hin * (0.85 + Math.sin(t * 13) * 0.15); y += Math.abs(Math.sin(t * 7.5)) * 0.2 * hin * lupe; beug = -0.1; }
-          else if (re.art === 'furcht') { knie = hin; beug = hin * (1.25 + Math.sin(t * 22) * 0.04); arme = hin * 0.62; }
-          else if (re.art === 'verneigen') { knie = hin; beug = hin * (0.75 + Math.sin(t * 2.2) * 0.65); arme = hin * 0.5; }
-          else { beug = -0.2 * hin; arme = hin * (o.id % 3 === 0 ? 0.62 : 0); }
-        } else if (re && re.art === 'flucht') arme = 0.75 + Math.sin(t * 15) * 0.18;
-        if (o.flieht && !re) arme = 0.5 + Math.sin(t * 14) * 0.2;
-        if (o.posse && !re) {
-          if (o.posse.art === 'stolpern') { neig = 1.5; y += 0.09 * k; arme = 0.95 + Math.sin(t * 9) * 0.05; }
-          else if (o.posse.art === 'schlaf') { neig = -1.5; y += (0.13 + Math.sin(t * 1.4) * 0.012) * k; arme = 0.8; }
-          else { st.r += dt * (Math.sin(t * 1.7) > 0 ? 7 : -7); y += Math.abs(Math.sin(t * 6)) * 0.16 * k; arme = 0.55 + Math.sin(t * 6) * 0.4; beug = Math.sin(t * 3) * 0.3; }
-        }
-        if (knie > 0) y -= 0.43 * k * knie;
-      }
-      m.compose(p.set(x, y, z), q.setFromEuler(e.set(neig, Math.PI / 2 - st.r, roll)), s.set(k * breit, k * hoch, k * lang));
-      if (f === 0) { setze(n.zelleKern, st.ph, 1, 0, 0); setze(n.zelleHaut, st.ph, 1, 0, 0); } else if (f === 1) { setze(n.kolonieKern, st.ph, 1, 0, 0); setze(n.kolonieHaut, st.ph, 1, 0, 0); }
-      else setze(netz, f < 4 ? -st.ph * 1.1 : st.ph, st.g, beug, f === 2 ? 0.6 + st.g * 0.6 : 0.25 + st.g, haut, arme, knie);
-      this.orte.set(o.id, { x, y, z });
-      if (v && mehr > 0 && (v.stufe || 0) >= 2 && !imWasser) {
-        const n0 = Math.floor(mehr) + ((o.id * 0.618) % 1 < mehr % 1 ? 1 : 0), menge = (v.stufe || 0) < 4 ? n.antikMenge : n.modernMenge, al = o.betet && !o.schau && v.altar;
-        for (let j = 1; j <= n0; j++) {
-          // Platz in der Gruppe: locker verteilt und leicht in Bewegung; bei der Andacht in weiteren Reihen hinter dem Vorbild
-          const s1 = o.id * 12.9898 + j * 78.233, zu = (q) => { const f = Math.sin(s1 * q) * 43758.5453; return f - Math.floor(f); }, w0 = j * 2.39996 + o.id + Math.sin(zeit * 0.05 + s1) * 0.5, r0 = 0.45 + Math.sqrt(j) * (al ? 0.5 : 0.62) * (0.8 + zu(1) * 0.5);
-          let gx = x + Math.cos(w0) * r0, gz = z + Math.sin(w0) * r0, blickw = st.r + (zu(2) - 0.5) * (o.schau ? 0.5 : st.g > 0.2 ? 0.3 : 2.4);
-          if (al) { const a1 = Math.atan2(z - v.altar.z, x - v.altar.x) + (zu(3) - 0.5) * 0.5, r1 = Math.hypot(x - v.altar.x, z - v.altar.z) + 0.8 + j * 0.42; gx = v.altar.x + Math.cos(a1) * r1; gz = v.altar.z + Math.sin(a1) * r1; blickw = a1 + Math.PI; }
-          const gh = w.h(gx, gz); if (gh < meer + 0.05 || gh > 14) continue;
-          const g2 = st.g > 0.15 ? st.g : zu(4) < 0.3 ? 0.35 : 0, v2 = al ? 0 : (zu(5) - 0.5) * 0.4;
-          m.compose(p.set(gx, kruemmung(gx, gz) + gh - (knie > 0 ? 0.43 * k * knie : 0) + (o.re?.art === 'jubel' ? Math.abs(Math.sin(t * 7.5 + j)) * 0.14 : 0), gz), q.setFromEuler(e.set(0, Math.PI / 2 - blickw, 0)), s.setScalar(k * (0.9 + zu(6) * 0.16)));
-          c.setHSL(v.farbe === 0.03 ? 0.985 : v.farbe, 0.72, 0.30); kleid(c, v, o.id * 0.618 + j * 0.377);
-          if (setze(menge, st.ph + j * 1.9, g2, o.posse ? 0 : beug + v2 * 0.2, 0.25, HAUTTOENE[(o.id + j * 3) % HAUTTOENE.length], o.posse ? 0 : arme, knie)) this.gezeigt++;
-        }
-      }
-      if (o.id === auswahl) { this.ring.visible = true; this.ring.position.set(x, y + 0.08, z); this.ring.scale.setScalar((0.75 + Math.sin(zeit * 3) * 0.05) * lupe); }
-    }
-    // Vieh auf den Weiden
-    for (const v of sim.voelker) for (const b of v.haeuser) if (b.typ === 'vieh' && b.bau >= 1) for (let i = 0; i < 5; i++) {
-      const q1 = b.id * 1.7 + i * 2.4, u = zeit * 0.09 + q1, x = b.x + Math.sin(u) * 0.75 + Math.cos(q1) * 0.35, z = b.z + Math.cos(u * 0.8 + i) * 0.75, gang1 = Math.max(0, Math.sin(u * 3.1)); c.setHSL(0.07, 0.22, 0.30 + (b.id + i * 3) % 5 * 0.11);
-      m.compose(p.set(x, kruemmung(x, z) + w.h(x, z), z), q.setFromEuler(e.set(0, u * 1.3 + i, 0)), s.setScalar(0.42 + (i % 3) * 0.05)); setze(n.saeuger, zeit * 5 + i, gang1 * 0.5, 0, 0.25, KAHL);
-    }
-    this.gang = gang;
-    for (const k in n) { const N = n[k]; N.visible = N.count > 0; if (!N.count) continue; N.instanceMatrix.needsUpdate = N.instanceColor.needsUpdate = true; N.geometry.attributes.iPose.needsUpdate = N.geometry.attributes.iBew.needsUpdate = N.geometry.attributes.iHaut.needsUpdate = true; }
+  // Neigung nach dem Gelände unter Vorder- und Hinterbeinen. Liefert die Höhe des Körpers; st.neig und st.roll laufen weich mit
+  hang(st, w, x, z, v, h, b, stark, dt) {
+    const c = Math.cos(st.r), s = Math.sin(st.r), hv = w.h(x + c * v, z + s * v), hh = w.h(x + c * h, z + s * h), l = w.h(x + s * b, z - c * b), r = w.h(x - s * b, z + c * b), g = st.neu ? 1 : 1 - Math.exp(-dt * 6);
+    st.neig += (-clamp(Math.atan2(hv - hh, v - h) * stark, -0.42, 0.42) - st.neig) * g; st.roll += (clamp(Math.atan2(l - r, 2 * b) * stark, -0.3, 0.3) - st.roll) * g;
+    const y = hh + (hv - hh) * -h / (v - h), m = w.h(x, z); return stark < 1 ? m : Math.min(y, (y + m) / 2 + 0.12);
+  }
+  // Lange Schwimmer weichen mit Hals und Schwanz dem Ufer aus: so weit rückt der gezeichnete Körper zur Seite
+  ufer(st, w, x, z, M, k, y, dt) {
+    const c = Math.cos(st.r), s = Math.sin(st.r), unten = y + (M.tief * 0.6 - 0.1) * k; let ox = 0, oz = 0;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) { const v = j === 0 ? M.vorn : j === 1 ? M.vorn * 0.5 : j === 2 ? M.hinten : 0.3, b = j === 3 ? M.breit : j === 4 ? -M.breit : 0, px = (c * v + s * b) * k, pz = (s * v - c * b) * k, e = w.h(x + ox + px, z + oz + pz) - unten; if (e <= 0) continue; const l = Math.hypot(px, pz) || 1, u = Math.min(1.2, e * 0.9); ox -= px / l * u; oz -= pz / l * u; }
+    const g = st.neu ? 1 : 1 - Math.exp(-dt * 2.5), l = Math.max(1, Math.hypot(ox, oz) / 4); st.ax += (ox / l - st.ax) * g; st.az += (oz / l - st.az) * g;
   }
 
-  // Nächstes Wesen zum Mauszeiger, in Bildpunkten
+  // kamera: für Sichtkegel und Detailstufe. nacht: 0 bis 1
+  bild(sim, a, zeit, dist, auswahl, kamera = null) {
+    if (this.sim !== sim) { this.gang.clear(); this.orte.clear(); this.menschen.bauten = -1; }
+    const n = this.netze, B = this.B, M_ = this.menschen; this.baueKoerper(); for (const k in n) n[k].i = 0; this.nr++;
+    const echt = Math.min(0.1, Math.max(0, zeit - (this.zeit ?? zeit))), jetzt = sim.takt + a, dt = this.sim === sim && this.jetzt === jetzt ? 0 : echt, uhr = this.uhr = (this.uhr || zeit) + dt; this.sim = sim; this.jetzt = jetzt; this.zeit = zeit; GU.uUhr.value = uhr;      // In der Pause steht alles still: Dann rückt die Simulation nicht vor
+    this.ring.visible = false; this.kam = kamera; if (kamera) { this.kegel.setFromProjectionMatrix(this.pv.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse.copy(kamera.matrixWorld).invert())); const E = kamera.matrixWorld.elements; B.kx = E[12]; B.ky = E[13]; B.kz = E[14]; B.px = kamera.projectionMatrix.elements[5] * innerHeight / 2; } else { B.kx = 0; B.ky = dist; B.kz = 0; B.px = 900; }
+    if (this.artenVon !== sim.arten || this.artenZahl !== sim.arten.length) { this.arten.clear(); for (const q of sim.arten) this.arten.set(q.id, q); this.artenVon = sim.arten; this.artenZahl = sim.arten.length; }
+    B.a = a; B.dt = dt; B.auswahl = auswahl; B.uhr = uhr; B.nr = this.nr; B.lupe = clamp(dist / 55, 1, 2.4); B.meer = U.uMeer.value; B.welle = U.uWelle.value; B.nacht = U.uNacht.value; GU.uGlut.value = 1 + 2.4 * B.nacht; M_.bord = this.bord; M_.anfang(sim, B);
+    const liste = sim.wesen; let gezeigt = 0, vorher = null; for (let i = 0; i < liste.length; i++) {
+      const o = liste[i]; let st = this.gang.get(o.id); const x = o.px + (o.x - o.px) * a, z = o.pz + (o.z - o.pz) * a; if (!st) { this.gang.set(o.id, st = { ph: (o.id * 1.7) % TAU, g: 0, r: o.r, x, z, v: 0, w: 0, neig: 0, roll: 0, y: 0, wx: 0, wz: 0, rad: 0, fl: 0, fx: 0, fz: 0, ax: 0, az: 0, lang: 0, tritt: 0, neu: true, nr: 0, kopf: 0, liegt: 0, hoehe: 0.5, fern: true, gleit: 1, mensch: null, ort: { x, y: 0, z, innen: false } }); this.orte.set(o.id, st.ort); } st.nr = this.nr;
+      if (o.volk >= 0 && alsTier(sim, o)) this._tier(sim, o, st, x, z, auswahl, true);      // vom göttlichen Willen in ein Schaf verwandelt
+      else if (o.volk >= 0) { if (!vorher || vorher.id !== o.volk) vorher = sim.volk(o.volk); M_.zeige(sim, o, st, vorher, x, z); gezeigt++; if (o.id === auswahl && !st.ort.innen) this._ring(st.ort.x, st.ort.y, st.ort.z, (0.75 + Math.sin(zeit * 3) * 0.05) * B.lupe); }
+      else if (o.art && BILD[o.art]) this._art(sim, o, st, x, z, dist, auswahl);
+      else { // Wer ausreißt, läuft dort, wo der Zufall ihn hinschickt, und kehrt danach weich zurück
+        const b = this.bord?.size ? this.bord.get(o.id) : null, f = b && b.flucht; if (f) { st.fx = b.x; st.fz = b.z; } if (f || st.fl > 0.01) { st.fl += ((f ? 1 : 0) - st.fl) * (1 - Math.exp(-dt * 1.6)); this._tier(sim, o, st, x + (st.fx - x) * st.fl, z + (st.fz - z) * st.fl, auswahl); } else this._tier(sim, o, st, x, z, auswahl); }
+      st.neu = false;
+    }
+    if (dt) this._abstand(dt); this.gezeigt = gezeigt; if (this.gang.size !== liste.length) for (const [id, st] of this.gang) if (st.nr !== this.nr) { this.gang.delete(id); this.orte.delete(id); }
+    for (const k in n) n[k].fertig(); M_.ende();
+  }
+  // Große Tiere stecken nicht ineinander: Wer zu nah ist, rückt im Bild weich zur Seite, der Kleinere weiter
+  _abstand(dt) {
+    const l = this.grosse ||= []; if (this.nr % 10 === 0) { l.length = 0; for (const st of this.gang.values()) if (st.rad > 0.15 && st.nr === this.nr) l.push(st); for (const a of l) { let x = 0, z = 0; for (const b of l) { if (a === b || Math.abs(a.y - b.y) > 2) continue; const dx = a.x - b.x, dz = a.z - b.z, soll = a.rad + b.rad, d = Math.hypot(dx, dz); if (d >= soll) continue; const u = (soll - d) * (b.rad / soll) / Math.max(d, 0.05); x += (d < 0.05 ? Math.cos(a.ph) * 0.05 : dx) * u; z += (d < 0.05 ? Math.sin(a.ph) * 0.05 : dz) * u; } const q = Math.hypot(x, z), m = a.rad * 1.6; a.zx = q > m ? x * m / q : x; a.zz = q > m ? z * m / q : z; } }
+    const g = 1 - Math.exp(-dt * 0.9); for (const st of l) { st.wx += ((st.wx * 0.5 || 0) + st.zx - st.wx) * g; st.wz += ((st.wz * 0.5 || 0) + st.zz - st.wz) * g; }
+  }
+  _ring(x, y, z, r) { this.ring.visible = true; this.ring.position.set(x, y + 0.08, z); this.ring.scale.setScalar(r); }
+  // Fein oder grob? Nach der Größe im Bild, mit etwas Nachlauf
+  _fern(st, x, y, z, lang) { const B = this.B, g = lang * B.px / Math.sqrt((x - B.kx) ** 2 + (y - B.ky) ** 2 + (z - B.kz) ** 2 + 0.01); st.fern = g < NAH_TIER * (st.fern ? 1.08 : 0.92); return st.fern; }
+
+  // Arten mit eigenem Bauplan: Saurier, Echsen, Meerestiere, Vögel
+  _art(sim, o, st, x, z, dist, auswahl) {
+    const { uhr, dt, meer } = this.B, w = sim.welt, g = o.gene, gr = g[G.GROESSE], BA = BILD[o.art], netz = this.koerper(o.art), M = this.masse[o.art] || OHNE_MASZ, werk = GANG[o.art] ? o.art : null, nenn = BA.masz * (0.5 + 0.55 * gr), k = Math.min(1, 0.35 + o.alter / 420) * nenn * clamp(dist / 90, 1, 1.6) * (0.92 + (o.id % 7) * 0.025), t = uhr + o.id * 1.7, eile = clamp(Math.sqrt(BA.masz / k), 0.8, 1.9), fliegt = BA.gang === 'flug', laeuft = BA.gang === 'lauf';
+    const lage = tierLage(o), s3 = 1 - Math.exp(-dt * 1.6); let yy, neig = 0, roll = 0, schlag, welle = 1, kopf = 0, liegt = 0; if (st.neu) st.liegt = lage[0]; st.liegt += (lage[0] - st.liegt) * s3; st.kopf += (lage[1] - st.kopf) * s3;
+    if (!fliegt && !laeuft) { this.ufer(st, w, x, z, M, k, meer - (BA.tiefe ?? 0.5), dt); x += st.ax; z += st.az; }
+    x += st.wx; z += st.wz; st.rad = Math.max(M.breit, (M.vorn - M.hinten) * 0.17) * k;
+    gehe(st, x, z, o.r, werk, BA, k, eile, (werk ? GANG[werk].rumpf[0] : M.hoch * 0.6) * k, dt); const h = w.h(x, z), kr = kruemmung(x, z); schlag = st.g; c_(this.c, BA, g, o); if (o.krank) blass(this.c);
+    if (laeuft) {
+      const T = werk && GANG[werk].beine, vier = !!T?.vorn || !werk, v = vier ? T?.vorn.H?.[1] ?? M.vorn * 0.4 : 0.8, hi = vier ? T?.hinten.H?.[1] ?? M.hinten * 0.3 : -0.8, ruhe = 1 - Math.min(1, st.g * 4);
+      yy = this.hang(st, w, x, z, v * k, hi * k, Math.max(0.2, M.breit * 0.6 * k), vier ? 1 : 0.5, dt); neig = st.neig; roll = st.roll;
+      const tief = meer - (werk ? GANG[werk].rumpf[0] * 0.62 : M.hoch * 0.5) * k; if (yy < tief) { const s = Math.min(1, (tief - yy) / (0.3 * k)); yy = tief + Math.sin(t * 1.3) * 0.02; neig *= 1 - s; roll *= 1 - s; }      // waten bis zum Bauch, dann schwimmen
+      else { liegt = st.liegt * ruhe; kopf = (st.kopf + (st.kopf > 0.5 ? Math.sin(t * 2.1) * 0.06 : Math.sin(t * 0.5) * 0.08)) * ruhe; const L = LIEGEN[werk]; yy -= (L ? L.ab : M.hoch * 0.28) * k * weich(liegt) - Math.sin(t * 1.1) * 0.008 * k * liegt * M.hoch; }
+    } else {
+      // Höhe in der Luft oder im Wasser, weich verfolgt; die Nase zeigt entlang der wirklichen Bahn
+      const b = BA.hoehe ?? 6.5, boden = h - M.tief * k * 0.8 + 0.05, hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; let soll; const sitzt = fliegt && hl < 0.08 && o.tempo < 0.05, rastet = sitzt ? 1 : 0;
+      if (fliegt) { const c = Math.cos(st.r) * 2.2, s = Math.sin(st.r) * 2.2, D = this.zufall?.bauten, dach = D ? Math.max(D.dach(x, z), D.dach(x + c, z + s), D.dach(x + 2 * c, z + 2 * s)) : -99, berg = Math.max(w.h(x + c, z + s), w.h(x + 2 * c, z + 2 * s)), grund = Math.max(h, meer, sitzt ? -99 : Math.max(dach - 1.0, berg - 0.6)); soll = sitzt ? grund - M.tief * k * 0.75 : Math.max(Math.max(h, meer + 1) * 0.6 + (b + ((o.id % 5) * 0.9 + Math.sin(t * 0.45) * 1.5) * b / 6.5) * (o.ich ? 0.5 + 0.75 * st.hoehe : 1), grund + 2.2); }
+      else { const auf = BA.gang === 'wal' ? smoothstep(Math.sin(t * 0.22), 0.72, 0.97) : 0, d = (BA.tiefe ?? 0.5) * (o.ich ? 1.5 - st.hoehe : 1); soll = meer - d * (1 - auf) + auf * 0.12 * k + Math.sin(t * 0.9) * Math.min(0.08, d * 0.3); }
+      const alt = st.y; st.y = st.neu ? soll : soll + (st.y - soll) * Math.exp(-dt * (fliegt ? (sitzt ? 1.1 : 1.6) : 2.2)); if (fliegt) { if (!sitzt && st.y < Math.max(h, meer) + 1.3) st.y += Math.min(1, dt * 2) * (Math.max(h, meer) + 1.3 - st.y); st.y = Math.max(st.y, Math.max(h, meer) - M.tief * k * 0.75); } else st.y = Math.max(st.y, boden); yy = st.y; const nah = fliegt && sitzt ? 1 - smoothstep(st.y - soll, 0.1, 0.7) : 0; liegt = nah;
+      if (dt) { const g1 = 1 - Math.exp(-dt * 4), bank = BA.gang === 'krake' || BA.gang === 'qualle' ? 0 : fliegt ? 0.95 : 0.35; st.neig += (clamp(-Math.atan2((st.y - alt) / dt, Math.max(0.6, st.v)) * 0.8, -0.5, 0.5) * (1 - nah) - st.neig) * g1;
+        // Schräglage wie bei jedem Flieger: tan = v · Drehrate / Schwerkraft. Dreht der Blick nach r+, liegt die Kurve auf der Seite −x, also muss +x steigen: roll > 0
+        st.roll += (clamp(Math.atan(st.v * st.w / 9.8 * 1.3) * bank * 1.4, -0.9, 0.9) * (1 - nah) - st.roll) * g1; }
+      neig = st.neig; roll = st.roll;
+      if (fliegt) { const steigt = clamp(-st.neig * 4, 0, 1); st.gleit += (Math.max(smoothstep(Math.sin(t * 0.55), -0.4, 0.45), steigt, rastet) - st.gleit) * Math.min(1, dt * 2.5); schlag = (0.05 + 0.95 * st.gleit) * (1 - nah); kopf = nah; } else welle = 0.5 + st.g * 0.5;
+    }
+    const ort = st.ort; ort.x = x; ort.y = yy + kr + (fliegt ? 0 : Math.max(0.1, M.hoch * 0.45) * k); ort.z = z; const lang = (M.vorn - M.hinten) * k; if (o.id === auswahl) this._ring(x, kr + Math.max(h, meer) + 0.02, z, clamp(lang * 0.45, 0.8, 2.8));
+    if (!netz || !this.B.sicht(x, yy, z, lang * 0.7 + 3)) return; this._bordTier(o, t); this.m.compose(this.p.set(x, yy + kr + (Math.abs(this.br) > 1 ? 0.16 * k : 0), z), this.q.setFromEuler(this.e.set(neig + this.bn, Math.PI / 2 - st.r, roll + this.br)), this.s.setScalar(k)); const fn = FERN[o.art] ||= `${o.art}Fern`, fern = this._fern(st, x, yy, z, lang); this._setze(fern && this.netze[fn] || !this.netze[o.art] ? fn : o.art, st.ph, schlag, 0, welle, null, kopf, laeuft ? weich(liegt) : liegt);
+  }
+
+  // Zufälle (zufaelle.js): ein Tier, das stürzt oder hinkt
+  _bordTier(o, t) { const b = this.bord?.size ? this.bord.get(o.id) : null; this.bn = this.br = 0; if (!b) return; if (b.pose === 'stürzt') this.br = 1.25 + Math.sin(t * 9) * 0.12; else if (b.pose === 'hinkt') { this.br = Math.sin(t * 5.5) * 0.12; this.bn = Math.abs(Math.sin(t * 5.5)) * 0.1; } }
+  // Rind und Schaf. Bis ihr Netz steht, geht an ihrer Stelle das allgemeine Säugetier
+  _vieh(name) { return this.koerper(name) ? name : 'saeuger'; }
+
+  // Zellen, Fische, Amphibien, Säugetiere, Urmenschen ohne Volk und das Vieh
+  _tier(sim, o, st, x, z, auswahl, schaf = false) {
+    const { uhr, dt, meer, welle: we, lupe, nacht } = this.B, w = sim.welt, g = o.gene, gr = g[G.GROESSE], h = w.h(x, z), jung = Math.min(1, 0.5 + o.alter / 160), imWasser = h < meer && !trocken(x, z), t = uhr + o.id * 1.7, f = schaf || o.art === 'vieh' ? 4 : Math.min(o.form, 5), kr = kruemmung(x, z), c = this.c;
+    if (f === 5) { this.menschen.zeige(sim, o, st, null, x, z); if (o.id === auswahl) this._ring(st.ort.x, st.ort.y, st.ort.z, 0.75 * lupe); return; }
+    let y = kr + (imWasser ? meer : h), k = jung * lupe, neig = 0, roll = 0, breit = 1, hoch = 1, lang = 1, name, haut = null, kopf = 0, liegt = 0, zahm = schaf || o.art === 'vieh' || o.zahm !== undefined && o.zahm !== null;
+    if (imWasser && we.w > 0) { const d = x * we.x + z * we.y - we.z; y += we.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)); }
+    const art = this.arten.get(o.sippe), ton = farbton(g, art), zier = g[G.ZIER], eigen = (Math.abs(o.sippe) * 0.618) % 1, lage = schaf ? FREI : tierLage(o), s3 = 1 - Math.exp(-dt * 2); if (st.neu) st.liegt = lage[0]; st.liegt += (lage[0] - st.liegt) * s3; st.kopf += (lage[1] - st.kopf) * s3;
+    if (f < 2) c.setHSL(0.12 + g[G.FARBE] * 0.5, 0.62, 0.48); else if (f === 2) c.setHSL(ton, 0.38 + zier * 0.5, 0.42); else if (f === 3) c.setHSL(0.23 - 0.17 * Math.cos(ton * 6.28318), 0.48 + zier * 0.2, 0.17 + eigen * 0.1); else c.setHSL(0.0775 - 0.0425 * Math.cos(ton * 6.28318), 0.42 + zier * 0.25, 0.1 + eigen * 0.2);
+    if (f > 1) { haut = zeichnung.setRGB(Math.abs(o.sippe * 7) % 4, 0.5 + 0.45 * zier, zier); breit = 0.84 + 0.3 * g[G.MUSKEL]; hoch = 0.9 + 0.26 * g[G.KOST] * g[G.LAND]; lang = 0.95 + 0.22 * g[G.JAGD]; }
+    if (f < 2) {
+      const hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; y += 0.04 - (o.ich ? (1 - st.hoehe) * 0.12 : 0) + Math.sin(t * 1.6) * 0.03; k *= (0.8 + gr * 0.9) * (f ? 1.1 : 1); roll = Math.sin(t * 0.6) * 0.4; st.x = x; st.z = z; gehe(st, x, z, o.r, null, FISCH, k, clamp(Math.sqrt(1 / k), 0.8, 1.6), 0.5 * k, dt);
+      if (o.krank) blass(c); if (o.segen > 0) c.lerp(HELL, 0.3); this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(neig, Math.PI / 2 - st.r, roll)), this.s.setScalar(k)); this._ort(st, x, y, z, o, auswahl); if (!this.B.sicht(x, y, z, k + 0.5)) return; const pz = uhr * 2.6 + o.id * 1.7; if (f === 0) { this._setze('zelleKern', pz, 1, 0, 0); this._setze('zelleHaut', pz, 1, 0, 0); } else { this._setze('kolonieKern', pz, 1, 0, 0); this._setze('kolonieHaut', pz, 1, 0, 0); } return;
+    }
+    let wind = 0, laenge;
+    if (f === 2) {
+      k *= 0.62 + gr * 0.7; const hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; y = kr + Math.max(y - kr - 0.07 * (o.ich ? 2.4 - 1.8 * st.hoehe : 1) + Math.sin(t * 2) * 0.05, h + 0.16 * k); name = 'fisch'; laenge = 1.2 * k; gehe(st, x, z, o.r, null, FISCH, k, clamp(Math.sqrt(1 / k), 0.8, 1.6), 0.5 * k, dt); roll = clamp(st.w * 0.05, -0.25, 0.25); wind = 0.35 + st.g * 0.55;
+      if (h > meer + 0.05) { const zap = Math.max(0, Math.sin(t * 1.7)) ** 3, a = clamp((h - meer) / 0.15, 0, 1); roll += (1.42 - roll + Math.sin(t * 23) * 0.22 * zap) * a; y = kr + Math.max(y - kr + (h + 0.09 * k - y + kr) * a, h + 0.07 * k) + Math.abs(Math.sin(t * 11.5)) * 0.09 * k * zap * a; wind = 0.3 + zap * 0.9; }      // gestrandet: liegt auf der Seite und zappelt
+    } else if (f === 3) {
+      k *= 0.5 + gr * 0.6; if (imWasser) { const tief = y - kr - 0.17 * k; y = kr + Math.max(h, tief); kopf = clamp((tief - h) / (0.12 * k), 0, 1); } else y -= 0.035 * k * st.liegt; name = 'amphibie'; laenge = 1.6 * k; gehe(st, x, z, o.r, 'amphibie', null, k, clamp(Math.sqrt(0.8 / k), 0.8, 1.6), 0.3 * k, dt); wind = 0.12 + st.g * (0.3 + 0.5 * kopf);
+    } else {
+      k *= 0.5 + gr * 0.45; name = 'saeuger'; if (zahm) { const herde = schaf ? 0 : o.stall || o.zahm || 0, e = (o.id * 0.618) % 1; if (herde % 3 === 0) { name = 'schaf'; k *= 0.86; c.setHSL(0.1, 0.18, 0.5 + e * 0.22); haut = zeichnung.setRGB(0, 0, 0); } else { name = 'rind'; k *= 1.02; c.setHSL(0.055 + e * 0.03, e < 0.3 ? 0.08 : 0.5, e < 0.3 ? 0.62 : e < 0.5 ? 0.05 : 0.12 + e * 0.12); haut = zeichnung.setRGB(2, e < 0.3 ? 0.92 : e > 0.8 ? 0.6 : 0, 0.1); } name = this._vieh(name); breit = 0.94 + 0.1 * g[G.MUSKEL]; hoch = lang = 1; }
+      laenge = 1.7 * k; gehe(st, x, z, o.r, 'saeuger', null, k, clamp(Math.sqrt(0.65 / k), 0.7, 1.7), 0.8 * k, dt); if (imWasser) y = kr + Math.max(h, y - kr - 0.74 * k);
+      else { const ruhe = 1 - Math.min(1, st.g * 4); y = kr + this.hang(st, w, x, z, 0.37 * k, -0.37 * k, 0.2 * k, 1, dt); neig = st.neig; roll = st.roll; liegt = weich(st.liegt * ruhe); kopf = (st.kopf + (st.kopf > 0.5 ? Math.sin(t * 2.6) * 0.05 + 0.04 * Math.sin(t * 0.7) : Math.sin(t * 0.6) * 0.07)) * ruhe; y -= LIEGEN.saeuger.ab * k * hoch * liegt; if (lage[2] > 2.5 && ruhe > 0.5) y += Math.abs(Math.sin(t * 5)) * 0.1 * k; else if (lage[2] > 1.5) roll += Math.sin(t * 7) * 0.03 * ruhe; if (tierSchlaeft(o)) y += Math.sin(t * 1.3) * 0.004; }
+    }
+    if (o.krank) blass(c); if (o.segen > 0) c.lerp(HELL, 0.3); this._ort(st, x, y, z, o, auswahl); if (!this.B.sicht(x, y, z, laenge + 2)) return;
+    this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(neig, Math.PI / 2 - st.r, roll)), this.s.set(k * breit, k * hoch, k * lang)); this._bordTier(o, t); if (this.bn || this.br) this.m.compose(this.p.set(x, y + (Math.abs(this.br) > 1 ? 0.16 * k : 0), z), this.q.setFromEuler(this.e.set(neig + this.bn, Math.PI / 2 - st.r, roll + this.br)), this.s.set(k * breit, k * hoch, k * lang)); const fn = FERN[name] ||= `${name}Fern`, fern = this._fern(st, x, y, z, laenge); this._setze(fern || !this.netze[name] ? fn : name, st.ph, st.g, 0, wind, haut, kopf, liegt);
+  }
+  _ort(st, x, y, z, o, auswahl) { const q = st.ort; q.x = x; q.y = y; q.z = z; if (o.id === auswahl) this._ring(x, y, z, (0.75 + Math.sin(this.zeit * 3) * 0.05) * this.B.lupe); }
+
+  // Nächstes Wesen zum Mauszeiger, in Bildpunkten. Wer im Haus ist, wird über das Haus gefunden (siehe haupt.js)
   triff(kamera, mx, my, breite, hoehe, weit = 26) {
-    const p = new THREE.Vector3(); let best = null, bd = weit;
+    const p = this.p; let best = null, bd = weit;
     for (const [id, o] of this.orte) {
-      p.set(o.x, o.y + 0.35, o.z).project(kamera);
+      if (o.innen) continue; p.set(o.x, o.y + 0.35, o.z).project(kamera);
       if (p.z > 1) continue;
       const d = Math.hypot((p.x + 1) / 2 * breite - mx, (1 - p.y) / 2 * hoehe - my);
       if (d < bd) { bd = d; best = id; }
@@ -246,3 +348,4 @@ export class WesenBild {
     return best;
   }
 }
+const FELDER = [['iBew', 4], ['iPose', 2], ['iHaut', 3]], FERN = {}, weich = (x) => x * x * (3 - 2 * x), c_ = (c, B, g, o) => c.setHSL(B.ton[0] + (g[G.FARBE] - 0.5) * 0.05, B.ton[1], B.ton[2] * (0.82 + (o.id % 5) * 0.09));

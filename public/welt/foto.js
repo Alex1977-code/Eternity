@@ -7,8 +7,8 @@ const GR = GUETE.foto;
 const leinwand = () => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(GR, GR); const c = document.createElement('canvas'); c.width = c.height = GR; return c; };
 async function pixel(name) {
   const a = await fetch(`foto/${name}.webp`); if (!a.ok) throw new Error(`foto/${name}.webp fehlt`);
-  const b = await createImageBitmap(await a.blob(), { colorSpaceConversion: 'none', imageOrientation: 'flipY' });
-  const c = leinwand(), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(b, 0, 0, GR, GR); b.close();
+  const b = await createImageBitmap(await a.blob(), { colorSpaceConversion: 'none' });
+  const c = leinwand(), k = c.getContext('2d', { willReadFrequently: true }); k.setTransform(1, 0, 0, -1, 0, GR); k.drawImage(b, 0, 0, GR, GR); b.close();      // selbst spiegeln: Safari vor 17 überliest imageOrientation
   return k.getImageData(0, 0, GR, GR).data;
 }
 async function stapel(namen, farbe, aniso) {
@@ -20,7 +20,7 @@ async function stapel(namen, farbe, aniso) {
   return t;
 }
 export const BODEN = ['coast_sand_01', 'leafy_grass', 'forest_ground_04', 'rock_face_03', 'dark_rock', 'burned_ground_01'];
-export const BAU = ['reed_roof_04', 'clay_roof_tiles_02', 'roof_slates_02', 'brick_wall_001', 'clay_plaster', 'white_plaster_rough_01', 'rock_face_03', 'wood_planks', 'concrete_wall_001', 'farm_soil'];
+export const BAU = ['reed_roof_04', 'clay_roof_tiles_02', 'roof_slates_02', 'brick_wall_001', 'clay_plaster', 'white_plaster_rough_01', 'rock_face_03', 'wood_planks', 'concrete_wall_001', 'farm_soil', 'castle_brick_07'];
 
 export const natur = {};
 export async function ladeFotos(renderer) {

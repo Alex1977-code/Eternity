@@ -4,6 +4,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { Zufall } from '../sim/zufall.js';
 import { U, RAUSCHEN } from './gemeinsam.js';
 import { natur } from './foto.js';
+import { mitSchein } from './schein.js';
 
 const V = THREE.Vector3, OBEN = new V(0, 1, 0);
 
@@ -60,24 +61,26 @@ export function laubMaterial(bild, st, trocken = 0.5) {
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float art = n2(vOrt.xz * 0.9 + 3.0); diffuseColor.rgb *= mix(vec3(0.36, 0.44, 0.33), vec3(0.66, 0.60, 0.42), art);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.90), uEis * 0.78); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.9, 1.25, 0.6), uWarm * ${trocken.toFixed(2)});`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.48, 0.53), uEis * 0.72); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.9, 1.25, 0.6), uWarm * ${trocken.toFixed(2)});`)
       // Licht scheint durch die Blätter
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 1.05, 0.5) * 0.12 * (1.0 - uNacht) * (1.0 - 0.6 * uNass);');
   };
   return m;
 }
+export const fernStamm = (k) => { const m = natur.info[k].mitte; return ast([[0, -0.3, 0, 0.17], [m[0] * 0.3, m[1] * 0.45, m[2] * 0.3, 0.1], [m[0], m[1], m[2], 0.05]], 5); };
 export const BILDER = { laubBild, wedelBild, grasBild };
 
 // ---------- Gescannte Bäume ----------
 // Ferne: Büschel aus dem Scan als Flächen, dort, wo im echten Baum Laub sitzt
-export function fernBaum(k) {
+// licht: für den Wald am Horizont genügt je Büschel eine größere Fläche
+export function fernBaum(k, licht = false) {
   const d = natur.feld(`${k}_bueschel`), n = d.length / 5, r = new Zufall(k.charCodeAt(0)), mitte = new V(...natur.info[k].mitte), P = [], N = [], T = [], C = [], I = [], x = new V(), y = new V(), z = new V(), p = new V(), q = new V();
   for (let i = 0; i < n; i++) {
     const [px, py, pz, rad, ao] = d.subarray(i * 5, i * 5 + 5); p.set(px, py, pz);
-    for (let f = 0; f < 3; f++) {
+    for (let f = 0; f < (licht ? 1 : 3); f++) {
       z.copy(p).sub(mitte); z.y *= 0.6; z.normalize().add(q.set(r.bereich(-1, 1), r.bereich(-0.5, 0.8), r.bereich(-1, 1)).multiplyScalar(0.9)).normalize();
       x.crossVectors(OBEN, z).normalize(); y.crossVectors(z, x); const w = r.bereich(-0.5, 0.5), c = Math.cos(w), s = Math.sin(w), xx = x.clone().multiplyScalar(c).addScaledVector(y, s), yy = y.clone().multiplyScalar(c).addScaledVector(x, -s);
-      const g = Math.max(0.28, rad) * 1.75 * r.bereich(0.85, 1.15), t = r.ganz(8), u0 = (t % 4) / 4, v0 = 1 - (Math.floor(t / 4) + 1) / 2, b = P.length / 3, m = r.chance(0.5) ? 1 : -1;
+      const g = Math.max(0.28, rad) * (licht ? 2.7 : 1.75) * r.bereich(0.85, 1.15), t = r.ganz(8), u0 = (t % 4) / 4, v0 = 1 - (Math.floor(t / 4) + 1) / 2, b = P.length / 3, m = r.chance(0.5) ? 1 : -1;
       for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         q.copy(p).addScaledVector(xx, a * g * 0.5 * m).addScaledVector(yy, e * g * 0.5); P.push(q.x, q.y, q.z); T.push(u0 + (a + 1) / 8, v0 + (e + 1) / 4);
         q.sub(mitte); q.y += 0.35; q.normalize().lerp(z, 0.25).normalize(); N.push(q.x, q.y, q.z); C.push(ao, ao, ao);
@@ -100,38 +103,45 @@ export function nahBaum(k) {
 }
 function bau(P, N, T, C, I) { const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n); g.setAttribute('position', f(P, 3)); g.setAttribute('normal', f(N, 3)); g.setAttribute('uv', f(T, 2)); g.setAttribute('color', f(C, 3)); g.setIndex(I instanceof Uint32Array ? new THREE.BufferAttribute(I, 1) : I); return g; }
 
+// Blüte, Herbst und Paradiesgärten färben das Laub (welt/wille.js). mass: wie stark diese Pflanze mitmacht
+const JAHR = /* glsl */`uniform vec2 uJahr; uniform vec4 uGarten[3];
+vec3 jahreszeit(vec3 c, vec3 ort, vec3 p, float mass){ float g = uJahr.x; for (int i = 0; i < 3; i++) g = max(g, uGarten[i].w * smoothstep(uGarten[i].z + 2.0, uGarten[i].z - 1.0, distance(ort.xz, uGarten[i].xy))); if (g + uJahr.y < 0.004) return c;
+  float l = dot(c, vec3(0.3, 0.5, 0.2)), z = h21(floor(ort.xz * 7.3)), k = smoothstep(0.34, 0.58, n3(p * 3.4 + z * 9.0)); vec3 rosa = mix(vec3(0.86, 0.42, 0.55), vec3(0.96, 0.86, 0.86), fract(z * 7.3)) * (0.42 + l * 3.2);
+  c = mix(c, rosa, g * mass * step(0.12, z) * (0.30 + 0.70 * k)); vec3 gold = fract(z * 3.71) > 0.70 ? vec3(0.50, 0.075, 0.02) : mix(vec3(0.72, 0.24, 0.025), vec3(0.80, 0.48, 0.045), fract(z * 5.3)); return mix(c, gold * (0.30 + l * 4.2), uJahr.y * mass * step(0.07, fract(z * 11.0)) * (0.72 + 0.28 * k)); }`;
 // Blattfarbe je Baum leicht verschieden, Sonne scheint durchs Laub, Schnee und Hitze wirken
-function laubShader(s, st, durch) {
+function laubShader(s, st, durch, jahr = 1) {
+  s.uniforms.uJahr = U.uJahr; s.uniforms.uGarten = U.uGarten;
   for (const k of ['uEis', 'uZeit', 'uWarm', 'uSonne', 'uNacht', 'uNass', 'uDunkel', 'uFinster']) s.uniforms[k] = U[k];
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; varying vec3 vOrt, vWeltP;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st)} vOrt = instanceMatrix[3].xyz; vWeltP = (instanceMatrix * vec4(transformed, 1.0)).xyz;`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uWarm, uNacht, uNass, uDunkel, uFinster; uniform vec3 uSonne; varying vec3 vOrt, vWeltP; ${RAUSCHEN}`)
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uWarm, uNacht, uNass, uDunkel, uFinster; uniform vec3 uSonne; varying vec3 vOrt, vWeltP; ${RAUSCHEN} ${JAHR}`)
     .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;\n#ifdef USE_NORMALMAP_TANGENTSPACE\n mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);\n#endif')
     .replace('#include <color_fragment>', `#include <color_fragment>
       float art = n2(vOrt.xz * 0.9 + 3.0); diffuseColor.rgb *= mix(vec3(0.66, 0.88, 0.60), vec3(0.94, 0.98, 0.62), art) * 1.05;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.83, 0.88), uEis * 0.78); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.8, 1.2, 0.6), uWarm * 0.45);`)
+      diffuseColor.rgb = jahreszeit(diffuseColor.rgb, vOrt, vWeltP, ${jahr.toFixed(2)});
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.48, 0.53), uEis * 0.72); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.8, 1.2, 0.6), uWarm * 0.45);`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { vec3 b = normalize(cameraPosition - vWeltP); float gegen = pow(max(dot(-b, uSonne), 0.0), 3.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.1, 0.45) * (${durch.toFixed(2)} + gegen * 0.55) * smoothstep(-0.05, 0.2, uSonne.y) * (1.0 - 0.92 * uFinster) * (1.0 - 0.7 * uNass) * (1.0 - uDunkel); }`);
 }
 export function blattFoto(bild, relief, schnitt) {
   const m = new THREE.MeshStandardMaterial({ map: bild, alphaTest: schnitt, side: THREE.DoubleSide, roughness: relief ? 0.9 : 0.6, vertexColors: true });
   if (relief) { m.normalMap = relief; m.normalScale.set(0.7, 0.7); }
-  m.onBeforeCompile = (s) => laubShader(s, '0.006', 0.10); return m;
+  m.onBeforeCompile = (s) => laubShader(s, '0.006', 0.10); return mitSchein(m, 0.5, 'blatt');
 }
 export function halmFoto(bild, st) {
   const m = new THREE.MeshStandardMaterial({ map: bild, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.75 });
-  m.onBeforeCompile = (s) => { laubShader(s, st.toFixed(3), 0.16); s.fragmentShader = s.fragmentShader.replace('float art = n2', 'diffuseColor.rgb *= 1.15; float art = n2').replace('vec3 normal = normalize(vNormal);', 'vec3 normal = normalize(mix(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.7));'); };
-  return m;
+  m.onBeforeCompile = (s) => { laubShader(s, st.toFixed(3), 0.16, 0.22); s.fragmentShader = s.fragmentShader.replace('float art = n2', 'diffuseColor.rgb *= 1.15; float art = n2').replace('vec3 normal = normalize(vNormal);', 'vec3 normal = normalize(mix(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.7));'); };
+  return mitSchein(m, 0.5, `halm${st}`);
 }
 export function holzFoto(bild, relief = null, st = 0.004) {
   const m = new THREE.MeshStandardMaterial({ map: bild, normalMap: relief, roughness: 0.94 });
   m.onBeforeCompile = (s) => { s.uniforms.uZeit = U.uZeit; s.uniforms.uEis = U.uEis; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; varying float vOben;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st.toFixed(4))} vOben = normalize(mat3(instanceMatrix) * normal).y;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEis; varying float vOben;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * 0.9, vec3(0.84, 0.88, 0.92), uEis * smoothstep(0.0, 0.6, vOben));'); };
-  return m;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEis; varying float vOben;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * 0.9, vec3(0.48, 0.52, 0.57), uEis * smoothstep(0.0, 0.6, vOben));'); };
+  return mitSchein(m, 0.5, `holz${st}`);
 }
 export function felsFoto(bild, relief) {
   const m = new THREE.MeshStandardMaterial({ map: bild, normalMap: relief, roughness: 0.9 });
   m.onBeforeCompile = (s) => { s.uniforms.uEis = U.uEis; s.uniforms.uNass = U.uNass; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vOben; varying vec3 vOrt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOben = normalize(mat3(instanceMatrix) * normal).y; vOrt = (instanceMatrix * vec4(position, 1.0)).xyz;');
     // Vom roten Wüstenstein zum grauen Inselfels, am Wasser dunkel und nass
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uNass; varying float vOben; varying vec3 vOrt; ${RAUSCHEN}`).replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; c = mix(vec3(dot(c, vec3(0.35, 0.45, 0.2))), c, 0.28) * vec3(0.94, 0.93, 0.92); float moos = smoothstep(0.50, 0.64, f2(vOrt.xz * 2.2 + vOrt.y)) * smoothstep(0.2, 0.8, vOben) * smoothstep(1.0, 2.2, vOrt.y); c = mix(c, vec3(0.13, 0.15, 0.045), moos * 0.75); c *= mix(0.48, 1.0, smoothstep(0.1, 0.7, vOrt.y)) * (1.0 - 0.3 * uNass); diffuseColor.rgb = mix(c, vec3(0.85, 0.9, 0.95), uEis * smoothstep(0.2, 0.6, vOben)); }'); };
-  return m;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uNass; varying float vOben; varying vec3 vOrt; ${RAUSCHEN}`).replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; c = mix(vec3(dot(c, vec3(0.35, 0.45, 0.2))), c, 0.28) * vec3(0.94, 0.93, 0.92); float moos = smoothstep(0.50, 0.64, f2(vOrt.xz * 2.2 + vOrt.y)) * smoothstep(0.2, 0.8, vOben) * smoothstep(1.0, 2.2, vOrt.y); c = mix(c, vec3(0.13, 0.15, 0.045), moos * 0.75); c *= mix(0.48, 1.0, smoothstep(0.1, 0.7, vOrt.y)) * (1.0 - 0.3 * uNass); diffuseColor.rgb = mix(c, vec3(0.48, 0.52, 0.57), uEis * smoothstep(0.2, 0.6, vOben)); }'); };
+  return mitSchein(m, 0.5, 'fels');
 }

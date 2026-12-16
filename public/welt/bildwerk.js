@@ -7,7 +7,7 @@ export class Schatten extends Pass {
   constructor(kamera, teil = 1) {
     super(); this.teil = teil;
     this.kamera = kamera; this.ziel = new THREE.WebGLRenderTarget(16, 16, { type: THREE.UnsignedByteType, depthBuffer: false }); this.ziel2 = this.ziel.clone();
-    const u = this.u = { tTiefe: { value: null }, tBild: { value: null }, tAo: { value: null }, uP: { value: new THREE.Matrix4() }, uPi: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uR: { value: 1 }, uStark: { value: 1 }, uAchse: { value: new THREE.Vector2(1, 0) } };
+    const u = this.u = { tTiefe: { value: null }, tBild: { value: null }, tAo: { value: null }, uP: { value: new THREE.Matrix4() }, uPi: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uR: { value: 1 }, uStark: { value: 1 }, uDa: { value: 0 }, uAchse: { value: new THREE.Vector2(1, 0) } };
     const ort = /* glsl */`uniform sampler2D tTiefe; uniform mat4 uP, uPi; uniform vec2 uPx; varying vec2 vUv;
       vec3 ort(vec2 uv){ vec4 p = uPi * vec4(vec3(uv, texture2D(tTiefe, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
     this.ao = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: ort + /* glsl */`
@@ -16,27 +16,29 @@ export class Schatten extends Pass {
         float t = texture2D(tTiefe, vUv).r; if (t >= 0.99999) { gl_FragColor = vec4(1.0); return; }
         vec3 p = ort(vUv), r = ort(vUv + vec2(uPx.x, 0.0)) - p, l = p - ort(vUv - vec2(uPx.x, 0.0)), o = ort(vUv + vec2(0.0, uPx.y)) - p, u = p - ort(vUv - vec2(0.0, uPx.y));
         vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(o.z) < abs(u.z) ? o : u));
-        float ra = uR * uP[1][1] * 0.5 / max(-p.z, 0.1); ra = min(ra, 0.12);
+        float ra = uR * uP[1][1] * 0.5 / max(-p.z, 0.1), kurz = min(1.0, 0.12 / ra), R = uR * kurz; ra *= kurz;      // Wird der Kreis im Bild begrenzt, schrumpft der Radius in der Welt mit, sonst laufen nahe Wände schwarz an
         float w0 = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0;
         for (int i = 0; i < 16; i++) {
           float k = (float(i) + 0.5) / 16.0, w = w0 + float(i) * 2.39996; vec2 q = vUv + vec2(cos(w) * uPx.x / uPx.y, sin(w)) * ra * k;
-          vec3 d = ort(q) - p; float dd = dot(d, d); s += max(dot(d, n) - 0.015 * uR - 0.0012 * -p.z, 0.0) / (dd + 0.02 * uR * uR) * smoothstep(uR * uR * 1.6, 0.0, dd);
+          vec3 d = ort(q) - p; float dd = dot(d, d); s += max(dot(d, n) - 0.015 * R - 0.0012 * -p.z, 0.0) / (dd + 0.02 * R * R) * smoothstep(R * R * 1.6, 0.0, dd);
         }
-        float ao = clamp(1.0 - s * uR * 0.19, 0.0, 1.0); gl_FragColor = vec4(vec3(mix(1.0, ao, smoothstep(170.0, 60.0, -p.z))), 1.0);
+        float ao = max(1.0 - s * R * 0.19, 0.0); ao = 0.34 + 0.66 * ao; gl_FragColor = vec4(vec3(mix(1.0, ao, smoothstep(170.0, 60.0, -p.z))), 1.0);
       }` }));
     this.weich = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: ort + /* glsl */`
       uniform sampler2D tAo; uniform vec2 uAchse;
       void main(){ float z = ort(vUv).z, s = 0.0, g = 0.0; for (int i = -3; i <= 3; i++) { vec2 q = vUv + uAchse * uPx * float(i) * 1.15; float w = exp(-float(i * i) * 0.12) * exp(-abs(ort(q).z - z) * 9.0 / max(1.0, -z * 0.12)); s += texture2D(tAo, q).r * w; g += w; } gl_FragColor = vec4(vec3(s / g), 1.0); }` }));
     this.misch = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: /* glsl */`
-      uniform sampler2D tBild, tAo; uniform float uStark; varying vec2 vUv;
-      void main(){ vec4 c = texture2D(tBild, vUv); float ao = texture2D(tAo, vUv).r, l = dot(c.rgb, vec3(0.3, 0.5, 0.2)); ao = mix(1.0, ao, uStark * (1.0 - smoothstep(0.9, 2.5, l)));
+      uniform sampler2D tBild, tAo; uniform float uStark, uDa; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tBild, vUv); float ao = texture2D(tAo, vUv).r, l = dot(c.rgb, vec3(0.3, 0.5, 0.2)); ao = mix(1.0, ao, uStark * uDa * (1.0 - smoothstep(0.9, 2.5, l)));
         // mehrfach gestreutes Licht: Schatten auf hellen Flächen bleiben farbig statt grau
         vec3 f = clamp(c.rgb / max(l, 0.02) * 0.35, 0.0, 1.0); gl_FragColor = vec4(c.rgb * mix(vec3(ao), vec3(pow(ao, 0.6)), f * 0.6), c.a); }` }));
   }
+  // Ohne Verschattung (Stufe „Sparsam“, weit weg) entfällt der ganze Durchgang. Früher mischte er eine nie berechnete, schwarze Textur ins Bild
+  get enabled() { return this.teil > 0 && this.u?.uStark.value > 0.01; } set enabled(w) { /* Pass setzt es im Konstruktor */ }
   setSize(b, h) { b = Math.max(1, Math.round(b * (this.teil || 1))); h = Math.max(1, Math.round(h * (this.teil || 1))); this.ziel.setSize(b, h); this.ziel2.setSize(b, h); this.u.uPx.value.set(1 / b, 1 / h); }
   render(r, schreib, lies) {
     const u = this.u; u.tTiefe.value = lies.depthTexture; u.tBild.value = lies.texture; u.uP.value.copy(this.kamera.projectionMatrix); u.uPi.value.copy(this.kamera.projectionMatrixInverse);
-    if (this.teil && u.uStark.value > 0.01 && lies.depthTexture) {
+    const da = this.enabled && !!lies.depthTexture; u.uDa.value = da ? 1 : 0; if (da) {
       r.setRenderTarget(this.ziel); this.ao.render(r);
       u.tAo.value = this.ziel.texture; u.uAchse.value.set(1, 0); r.setRenderTarget(this.ziel2); this.weich.render(r);
       u.tAo.value = this.ziel2.texture; u.uAchse.value.set(0, 1); r.setRenderTarget(this.ziel); this.weich.render(r); u.tAo.value = this.ziel.texture;

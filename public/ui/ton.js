@@ -1,4 +1,5 @@
 // Die Klangwelt. Alles entsteht live im Browser, es gibt keine Tondateien.
+import { kontext, wecke } from './weck.js';
 const zuf = (a, b) => a + Math.random() * (b - a);
 
 export class Ton {
@@ -9,9 +10,8 @@ export class Ton {
   }
   // Browser erlauben Ton erst nach einem Klick, deshalb startet alles hier
   start() {
-    if (this.c) { if (this.c.state !== 'running') this.c.resume(); return; }
-    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    const c = this.c = new C();
+    if (this.c) { wecke(this.an); return; }
+    const c = this.c = kontext(); if (!c) return; wecke(this.an);
     this.aus = c.createGain(); this.aus.gain.value = this.an ? this.laut : 0;
     const k = c.createDynamicsCompressor(); k.threshold.value = -16; k.ratio.value = 5; k.attack.value = 0.004; k.release.value = 0.3;
     this.mess = c.createAnalyser(); this.mess.fftSize = 2048;
@@ -44,7 +44,7 @@ export class Ton {
   // Jedes Bild: Was hört man hier gerade?
   umgebung(dt, o) {
     if (!this.c || !this.an) return;
-    const L = this.lagen, t = this.c.currentTime, nah = Math.exp(-o.hoehe / 75), mittel = Math.exp(-o.hoehe / 260), setze = (n, x) => L[n].g.gain.setTargetAtTime(x, t, 0.35);
+    const L = this.lagen, t = this.c.currentTime, nah = Math.exp(-o.hoehe / 75), mittel = Math.exp(-o.hoehe / 260), setze = (n, x) => L[n].g.gain.setTargetAtTime(x * (this.duck ?? 1), t, 0.35);   // duck: der Chor der Andacht senkt Umgebung und Menge
     const kueste = Math.max(0.12, 1 - o.kueste / 34), still = 1 - 0.55 * o.eis;
     setze('brandung1', (0.10 + 0.30 * nah) * kueste * mittel * still); setze('brandung2', 0.36 * kueste * mittel * still); setze('meer', 0.30 * mittel);
     setze('wind', (0.05 + 0.16 * Math.min(1, o.hoehe / 120) + 0.16 * o.eis + 0.2 * o.dunkel) * Math.exp(-o.hoehe / 900)); setze('blaetter', 0.045 * nah * o.wald * still);

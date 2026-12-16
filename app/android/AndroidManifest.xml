@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- minSdk 26: ab hier fängt Android den Absturz der Webansicht ab (onRenderProcessGone), kennt adaptive Symbole und verrät die Fassung der Webansicht.
+     Keine INTERNET-Berechtigung: Die App kann das Netz gar nicht benutzen. VIBRATE ist nur für das kurze Zittern bei Blitz und Einschlag.
+     versionCode, versionName, minSdk und targetSdk setzt baue.mjs ein. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.eternity.insel">
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
+    <application
+        android:label="@string/name"
+        android:icon="@mipmap/symbol"
+        android:theme="@style/Insel"
+        android:appCategory="game"
+        android:allowBackup="false"
+        android:hasFragileUserData="true"
+        android:enableOnBackInvokedCallback="true"
+        android:usesCleartextTraffic="false"
+        android:supportsRtl="false"
+        android:resizeableActivity="true">
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="fullUser"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|touchscreen|mcc|mnc|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

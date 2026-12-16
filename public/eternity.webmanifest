@@ -1,1 +1,10 @@
-{"name":"Eternity","short_name":"Eternity","start_url":"/","display":"fullscreen","orientation":"any","background_color":"#04070a","theme_color":"#04070a","icons":[{"src":"img/symbol.png","sizes":"512x512","type":"image/png"}]}
+{
+  "id": "./", "name": "Eternity", "short_name": "Eternity", "description": "Eine Insel, erste Zellen und du als Gott.", "lang": "de", "categories": ["games", "simulation"],
+  "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any", "background_color": "#04070a", "theme_color": "#04070a",
+  "icons": [
+    { "src": "symbol/symbol-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "symbol/symbol-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "symbol/maske-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "symbol/maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

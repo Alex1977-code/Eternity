@@ -20,7 +20,9 @@ button, .knopf { background: var(--feld); border: 1px solid var(--linie); border
 button:hover, .knopf:hover { background: rgb(255 244 220 / .17); }
 button[aria-pressed=true] { background: var(--text); color: var(--tiefe); border-color: var(--text); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-#flaeche:focus-visible { outline: none; }
+#flaeche:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+/* Mit der Tastatur zielen: Fadenkreuz in der Bildmitte, Enter löst aus */
+body.zielen #flaeche:focus-visible ~ #spiel::after { content: ''; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid #fff; background: linear-gradient(#fff, #fff) 50% / 2px 14px no-repeat, linear-gradient(#fff, #fff) 50% / 14px 2px no-repeat; filter: drop-shadow(0 0 2px #000); pointer-events: none; }
 button.haupt { background: var(--gold); border-color: var(--gold); color: #231705; font-weight: 700; }
 button.haupt:hover { background: #f8dca6; }
 button.gefahr { border-color: var(--zorn); color: var(--zorn); }
@@ -43,8 +45,9 @@ body.titel #spiel { opacity: 0; visibility: hidden; }
 
 /* Zeit */
 #zeit { position: absolute; left: var(--abstand); top: var(--abstand); width: 326px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 11px 14px 10px; }
-#zeitalter { font-size: 38px; } #zeitalter.lang { font-size: 31px; }
+#zeit { overflow-wrap: anywhere; } #zeitalter { font-size: 38px; overflow-wrap: normal; hyphens: auto; } #zeitalter.lang { font-size: 31px; }
 #lage, #naechstes { font-variant-numeric: tabular-nums; }
+#uhr { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; margin: 1px 0 2px; } #uhr b { font-size: 18px; } #uhr span { color: var(--leise); } #uhr svg { width: 24px; height: 20px; flex: none; overflow: hidden; } #uhr .bogen { fill: none; stroke: rgb(255 244 220 / .4); stroke-width: 1.4; } #uhr.nacht .gestirn { fill: #b9ccf5; } #uhr .gestirn { fill: var(--gold); transform-origin: 12px 17px; transform: rotate(calc((var(--h, 12) - 12) * 15deg)) translateY(-9.5px); }
 #lage { white-space: pre-line; } #figuren { font-size: 14px; color: var(--leise); line-height: 1.2; } #figuren:empty { display: none; }
 #naechstes { font-size: 15px; line-height: 1.2; min-height: 2.4em; }
 #strahl { list-style: none; display: flex; gap: 3px; padding: 0; margin: 9px 0 6px; pointer-events: auto; }
@@ -60,6 +63,8 @@ body.titel #spiel { opacity: 0; visibility: hidden; }
 .gruppe button:hover:not([aria-pressed=true]) { background: rgb(255 244 220 / .14); }
 .gruppe button:focus-visible { outline-offset: -3px; }
 
+#tempo small { display: block; font-size: 11px; line-height: 1; opacity: .8; white-space: nowrap; } #tempo button:has(small) { line-height: 1.05; padding-block: 3px; }
+
 /* Ereignisse */
 #maechte { position: absolute; left: var(--abstand); top: var(--zeitunten, 244px); width: 326px; max-height: calc(100vh - var(--zeitunten, 244px) - 20px); overflow-y: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 11px; scrollbar-width: thin; }
 #maechte h3 { margin: 0 0 7px 3px; }
@@ -74,13 +79,14 @@ body.titel #spiel { opacity: 0; visibility: hidden; }
 .ort { position: absolute; left: 0; top: 0; pointer-events: auto; background: rgb(9 20 26 / .72); border: 0; border-left: 4px solid var(--f, var(--text)); border-radius: 3px; padding: 2px 8px 3px; display: grid; text-align: left; line-height: 1.12; } .ort b { font-weight: 500; } .ort span { font-size: 14px; color: var(--leise); } .ort.krieg span { color: var(--zorn); } .ort:hover { background: rgb(9 20 26 / .95); }
 #region header { display: flex; align-items: baseline; gap: 8px; } #region h3 { margin: 0; font-size: 21px; } #region header button { margin-left: auto; padding: 0 8px; } #region p { margin: 5px 0 9px; } #region .balken { grid-template-columns: 104px 1fr; margin-top: 3px; }
 #namen { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
-.name { position: absolute; left: 0; top: 0; pointer-events: auto; border: 0; background: rgb(9 20 26 / .74); border-radius: 3px; padding: 1px 7px 2px; font: 500 14px/1.15 'Alegreya Sans'; color: var(--gold); white-space: nowrap; } .name em { font-style: normal; color: #dcdccf; } .name:hover { background: var(--tiefe); }
+.name { position: absolute; left: 0; top: 0; pointer-events: auto; border: 0; background: rgb(9 20 26 / .74); border-radius: 3px; padding: 1px 7px 2px; font: 500 14px/1.15 'Alegreya Sans'; color: var(--gold); white-space: nowrap; max-width: 260px; } .name span, .name em { overflow: hidden; text-overflow: ellipsis; } .name em { font-style: normal; color: #dcdccf; } .name:hover { background: var(--tiefe); }
 #gedanken { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
 .gedanke { position: absolute; left: 0; top: 0; max-width: 220px; background: rgb(250 243 228 / .94); color: #2a2013; border-radius: 9px; padding: 4px 10px 5px; font: 500 15px/1.2 'Alegreya Sans'; opacity: 0; transition: opacity .35s; text-align: center; text-wrap: balance; }
-.gedanke.rede { font: italic 500 16px/1.2 'Alegreya', serif; } .gedanke.da { opacity: 1; }
+.gedanke.rede { font: italic 500 16px/1.2 'Alegreya', serif; } .gedanke.da { opacity: 1; } .gedanke.vorher.da { opacity: .62; } .gedanke.vorher { font-size: 15px; }
 .gedanke::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: inherit; transform: translateX(-50%) rotate(45deg); z-index: -1; }
-#ziel, #meldung { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); background: var(--text); color: var(--tiefe); padding: 8px 15px; border-radius: var(--rund); font-weight: 500; pointer-events: none; max-width: 420px; text-align: center; }
-#meldung { top: 132px; opacity: 0; transition: opacity .3s; } #meldung.da { opacity: 1; }
+#ziel button { pointer-events: auto; flex: none; background: var(--tiefe); color: var(--text); border-color: var(--tiefe); } .handy #ziel button { min-height: 44px; } #ziel:not([hidden]) { display: flex; align-items: center; gap: 12px; padding-right: 8px; text-align: left; }
+#ziel, #meldung { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); background: var(--text); color: var(--tiefe); padding: 8px 15px; border-radius: var(--rund); font-weight: 500; pointer-events: none; max-width: 460px; width: max-content; text-align: center; z-index: 6; }
+#meldung { top: 152px; z-index: 8; opacity: 0; transition: opacity .3s; } #meldung.da { opacity: 1; }
 
 /* Rechte Seite */
 #rechts { position: absolute; right: var(--abstand); top: 66px; bottom: 20px; width: 306px; display: flex; flex-direction: column; gap: 10px; pointer-events: none !important; }
@@ -88,9 +94,9 @@ body.titel #spiel { opacity: 0; visibility: hidden; }
 #rechts h3 { margin-bottom: 8px; }
 #gebete { display: grid; gap: 8px; } #gebete:empty { display: none; }
 .gebet { background: #f1e5c9; color: #2a2013; border-color: #f1e5c9; animation: auf .4s; }
-.gebet q { display: block; font: italic 500 18px/1.25 'Alegreya', serif; quotes: none; }
-.gebet div { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 7px; font-size: 15px; }
-.gebet button { background: #2a2013; color: #f8eed8; border-color: #2a2013; } .gebet button:hover { background: #4a3920; } .gebet .knoepfe { display: flex; gap: 5px; flex: none; } .gebet button.ab { background: none; color: #2a2013; } .gebet button.ab:hover { background: rgb(42 32 19 / .14); }
+body.einzeln .gebet + .gebet, .handy .gebet + .gebet { display: none; } .gebet .mehr { display: none; width: 100%; margin-top: 7px; background: none; color: #2a2013; border-color: rgb(42 32 19 / .35); } .gebet .mehr:hover { background: rgb(42 32 19 / .14); } .einzeln .gebet .mehr, .handy .gebet .mehr { display: block; } .gebet q, .gebet span { overflow-wrap: anywhere; min-width: 0; } .gebet q { display: block; font: italic 500 18px/1.25 'Alegreya', serif; quotes: none; }
+.gebet div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 7px; font-size: 15px; }
+.gebet button { background: #2a2013; color: #f8eed8; border-color: #2a2013; } .gebet button:hover { background: #4a3920; } .gebet .knoepfe { display: flex; gap: 5px; flex: none; margin-left: auto; max-width: 100%; } .gebet button.ab { background: none; color: #2a2013; } .gebet button.ab:hover { background: rgb(42 32 19 / .14); }
 @keyframes auf { from { opacity: 0; transform: translateY(-8px); } }
 #chronik { flex: 0 1 auto; min-height: 110px; display: flex; flex-direction: column; overflow: hidden; }
 #chronik ol { list-style: none; padding: 0; overflow-y: auto; scrollbar-width: thin; display: grid; gap: 8px; align-content: start; }
@@ -107,27 +113,37 @@ body.titel #spiel { opacity: 0; visibility: hidden; }
 .balken u { display: block; height: 5px; background: rgb(255 244 220 / .15); } .balken u::after { content: ''; display: block; height: 100%; width: calc(var(--w) * 1%); background: var(--f, var(--text)); }
 .krieg { color: var(--zorn); font-size: 15px; } .bild { font-size: 15px; color: var(--gold); } .ordnung { font-size: 15px; color: var(--leise); margin-top: -3px; }
 #laut { width: 220px; vertical-align: middle; margin-left: 10px; accent-color: var(--gold); padding: 0; }
-#steckbrief header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; } #steckbrief h3 { margin: 0; font-size: 21px; } #steckbrief header button { margin-left: auto; padding: 0 8px; }
-#steckbrief p { font-size: 15px; } #steckbrief canvas { width: 100%; height: 134px; display: block; margin: 8px 0 3px; }
-#steckbrief { overflow-y: auto; scrollbar-width: thin; flex: 0 1 auto; } #steckbrief .denkt-er { font: italic 500 18px/1.25 'Alegreya', serif; color: var(--gold); margin-top: 5px; } #steckbrief .denkt-er:empty { display: none; }
-#steckbrief .erinnerung { display: grid; gap: 4px; margin-bottom: 10px; } #steckbrief .erinnerung:empty { display: none; } #steckbrief .erinnerung p { font: italic 400 16px/1.25 'Alegreya', serif; }
-#steckbrief .gene { display: grid; gap: 2px; margin: 7px 0 9px; } #steckbrief .gene .balken { grid-template-columns: 104px 1fr; }
+/* Steckbrief: ein Blatt mit kurzen Abschnitten. Jeder Abschnitt hat eine kleine Überschrift und viel Luft */
+#steckbrief { overflow-y: auto; scrollbar-width: thin; flex: 0 1 auto; padding: 0 14px 12px !important; } #steckbrief > * + * { margin-top: 12px; }
+#steckbrief header { display: flex; align-items: flex-start; gap: 8px; position: sticky; top: 0; z-index: 2; margin: 0 -14px; padding: 11px 14px 8px; background: #0d1d24; border-bottom: 1px solid var(--linie); } #steckbrief header div { flex: 1; min-width: 0; } #steckbrief h3 { margin: 0; font-size: 23px; overflow-wrap: anywhere; } #steckbrief header span { font-size: 15px; color: var(--leise); line-height: 1.2; display: block; } #steckbrief header button { padding: 0 9px; min-height: 30px; }
+#steckbrief h4 { font: 700 15px/1.2 'Alegreya Sans'; color: var(--gold); margin-bottom: 4px; } #steckbrief p { font-size: 15.5px; line-height: 1.32; } #steckbrief p.leise, .bewohner .leise { color: var(--leise); font-size: 14.5px; } #steckbrief p.hand { font: italic 400 16px/1.28 'Alegreya', serif; } #steckbrief p + p { margin-top: 3px; }
+#steckbrief .jetzt b { display: block; font: 600 19px/1.15 'Alegreya', serif; } #steckbrief .denkt-er { font: italic 500 17.5px/1.25 'Alegreya', serif; color: var(--gold); margin-top: 5px; }
+.tagleiste { display: flex; position: relative; height: 22px; border-radius: 4px; overflow: hidden; } .tagleiste button { flex: var(--b) 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--f); height: 100%; } .tagleiste button + button { border-left: 1px solid rgb(11 26 32 / .7); } .tagleiste button:hover { filter: brightness(1.2); background: var(--f); } .tagleiste button[aria-pressed=true] { background: var(--f); filter: brightness(1.35); box-shadow: inset 0 -4px 0 var(--text); } .tagleiste button:focus-visible { outline-offset: -2px; }
+.tagleiste i { position: absolute; top: 0; bottom: 0; left: calc(var(--h) / 24 * 100%); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1.5px rgb(11 26 32 / .85); pointer-events: none; }
+.stunden { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--leise); font-variant-numeric: tabular-nums; margin: 1px 0 2px; }
+.pol { display: grid; grid-template-columns: 1fr 72px 1fr; align-items: center; gap: 8px; font-size: 14.5px; line-height: 1.25; color: var(--leise); } .pol span:last-child { text-align: left; } .pol span:first-child { text-align: right; } .pol .ja { color: var(--text); }
+.pol u, .urteil u { display: block; position: relative; height: 4px; border-radius: 2px; background: rgb(255 244 220 / .18); } .pol u::after, .urteil u::after { content: ''; position: absolute; top: 50%; left: calc(var(--x) * 1%); width: 10px; height: 10px; border-radius: 50%; background: var(--gold); transform: translate(-50%, -50%); } .urteil u::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--leise); }
+#steckbrief dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 15px; line-height: 1.28; } #steckbrief dt { color: var(--leise); } #steckbrief dd { margin: 0; } #steckbrief .art dl { margin-top: 6px; }
+.urteil > div { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 10px; } .urteil b { font-weight: 500; font-size: 15px; } .urteil + .urteil { margin-top: 7px; } #steckbrief .urteil p { font: italic 400 16px/1.26 'Alegreya', serif; margin-top: 1px; }
+#steckbrief .bez { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; } #steckbrief .bez button { display: grid; text-align: left; padding: 3px 10px 4px; line-height: 1.15; } #steckbrief .bez b { font-weight: 500; font-size: 15px; } #steckbrief .bez span { font-size: 13.5px; } #steckbrief .bez .gut span { color: var(--segen); } #steckbrief .bez .schlecht span { color: var(--zorn); }
+#steckbrief .balken { grid-template-columns: 104px 1fr; } #steckbrief details { border-top: 1px solid var(--linie); padding-top: 8px; } #steckbrief summary { cursor: pointer; font-weight: 500; font-size: 15px; color: var(--leise); } #steckbrief details[open] summary { margin-bottom: 6px; color: var(--text); } #steckbrief canvas { width: 100%; height: 134px; display: block; margin: 8px 0 3px; } #steckbrief .gene { display: grid; gap: 2px; margin-top: 6px; }
+#steckbrief .tun { display: grid; gap: 6px; } #steckbrief .tun button { white-space: normal; }
+/* Alle Bewohner: suchen, filtern, hinfliegen */
+.bewohner { display: grid; gap: 8px; } .bewohner input { width: 100%; background: var(--feld); border: 1px solid var(--linie); border-radius: var(--rund); padding: 6px 10px; } .bewohner input::placeholder { color: var(--leise); opacity: 1; }
+.filter { display: flex; flex-wrap: wrap; gap: 4px; } .filter button { padding: 2px 9px 3px; font-size: 14px; border-radius: 12px; } .reihen { display: grid; gap: 8px; } .bewohner .person { border-radius: 3px; } .bewohner .person em { white-space: nowrap; }
 
 .reiter { display: flex; gap: 4px; margin-bottom: 9px; } .reiter button { flex: 1; padding: 4px 8px; background: none; } .reiter button[aria-pressed=true] { background: var(--text); color: var(--tiefe); } .reiter[hidden] { display: none; }
-#voelker { overflow-y: auto; scrollbar-width: thin; flex: 0 0 auto; max-height: 52%; min-height: 150px; }
+#voelker { overflow-y: auto; scrollbar-width: thin; flex: 0 1 auto; max-height: 52%; min-height: 150px; }
 .person { display: grid; gap: 1px; text-align: left; border: 0; background: none; padding: 0; width: 100%; white-space: normal; line-height: 1.2; } .person:hover { background: none; } .person:hover b { text-decoration: underline; }
 .person span:first-child { display: flex; align-items: baseline; gap: 7px; } .person i { width: 11px; height: 11px; border-radius: 50%; flex: none; align-self: center; } .person b { font-size: 17px; } .person em { font-style: normal; margin-left: auto; color: var(--leise); font-size: 14px; text-align: right; }
 .person small { font-size: 15px; color: var(--leise); }
-#steckbrief .char { display: grid; gap: 5px; margin: 8px 0 4px; } #steckbrief .char:empty { display: none; } #steckbrief .char b { font-size: 15px; margin-top: 4px; } #steckbrief .char .balken { grid-template-columns: 104px 1fr; }
-#steckbrief .bez { display: flex; flex-wrap: wrap; gap: 4px; } #steckbrief .bez button { padding: 2px 8px; font-size: 14px; } #steckbrief .bez .gut { color: var(--segen); } #steckbrief .bez .schlecht { color: var(--zorn); }
-#steckbrief .tagebuch { display: grid; gap: 4px; } #steckbrief .tagebuch p { font: italic 400 16px/1.25 'Alegreya', serif; }
 #denkenzeile[hidden] { display: none; } #denken { accent-color: var(--gold); margin-right: 6px; }
 
 /* Sprechen */
-#rede { position: absolute; left: 358px; right: 338px; bottom: 20px; display: grid; justify-items: center; gap: 12px; pointer-events: none !important; }
+#rede { position: absolute; left: 358px; right: 338px; bottom: 20px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; pointer-events: none !important; }
 #gespraech { max-width: min(640px, 100%); display: grid; gap: 5px; text-align: center; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 11px 20px 12px; transition: opacity 1.5s; }
 #gespraech:empty { display: none; } #gespraech.alt { opacity: 0; }
-#gespraech p { font: 500 23px/1.25 'Alegreya', serif; animation: auf .4s; text-wrap: balance; }
+#gespraech p { overflow-wrap: anywhere; font: 500 23px/1.25 'Alegreya', serif; animation: auf .4s; text-wrap: balance; }
 #gespraech p.gott { font-size: 18px; font-style: italic; color: var(--gold); }
 #gespraech small { display: block; font: 500 15px 'Alegreya Sans'; color: #dcdccf; margin-top: 2px; }
 .denkt::after { content: ' …'; }
@@ -149,23 +165,45 @@ dialog form { text-align: right; } #kistatus:empty { display: none; }
 #stammbaum form { display: flex; justify-content: space-between; align-items: center; text-align: left; } #stammbaum h2 { margin: 0; }
 .baum { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--linie); border-width: 1px 0; } .baum canvas { display: block; width: 100%; cursor: pointer; } .baum canvas:focus-visible { outline-offset: -2px; }
 .artinfo { min-height: 92px; display: grid; gap: 5px; align-content: start; justify-items: start; } .artinfo h3 { font-size: 21px; }
-#steckbrief .gene.maschine .balken:nth-child(n+7) { display: none; } #steckbrief .stamm { padding: 2px 8px; font-size: 14px; margin: 2px 0 6px; }
 
-@media (max-width: 1190px) { #steuer { left: 352px; } #rechts { top: 104px; } }
+/* Naturschauspiele: dritte Gruppe der Ereignisleiste, auf breiten Bildschirmen als Reiter */
+.natur svg { color: #9db8f0; } #chronik .natur { color: #b9ccf5; }
+.artwahl { display: flex; gap: 3px; position: sticky; top: -11px; z-index: 1; margin: -11px -11px 8px; padding: 11px 11px 6px; background: #0d1d24; } .artwahl button { flex: 1; padding: 5px 4px; font-weight: 500; background: none; } .artwahl .segen { color: var(--segen); } .artwahl .zorn { color: var(--zorn); } .artwahl .natur { color: #9db8f0; } .artwahl button[aria-pressed=true] { background: var(--text); color: var(--tiefe); } .handy .artwahl { display: none; }
+body:not(.handy) #maechte h3 { display: none; } body:not(.handy)[data-macht=segen] #maechte .kacheln:not(.segen), body:not(.handy)[data-macht=zorn] #maechte .kacheln:not(.zorn), body:not(.handy)[data-macht=natur] #maechte .kacheln:not(.natur) { display: none; }
+.handy[data-blatt=natur] #maechte { display: block; } .handy[data-blatt=segen] #maechte .kacheln.natur, .handy[data-blatt=zorn] #maechte .kacheln.natur, .handy[data-blatt=natur] #maechte .kacheln:not(.natur) { display: none; } .handy #leiste.sechs { grid-template-columns: repeat(6, 1fr); }
+
+/* Göttlicher Wille: vierte Gruppe. Auf dem Handy führt ein Knopf „Taten“ zu allen vier Reitern */
+.wille svg { color: #d9b8f5; } #chronik .wille { color: #e3cdf8; } .artwahl .wille { color: #d9b8f5; } .artwahl button { padding-inline: 2px; }
+body:not(.handy)[data-macht=wille] #maechte .kacheln:not(.wille), body:not(.handy)[data-macht=segen] #maechte .lenkung, body:not(.handy)[data-macht=zorn] #maechte .lenkung, body:not(.handy)[data-macht=natur] #maechte .lenkung { display: none; }
+.lenkung { font: italic 400 15px/1.25 'Alegreya', serif; color: #d9c9e8; margin: 0 3px 8px; } .lenkung.murren { color: var(--zorn); }
+.handy[data-blatt=taten] #maechte { display: block; } .handy[data-blatt=taten] .artwahl { display: flex; top: -13px; margin: -13px -14px 10px; padding: 11px 14px 8px; background: #0c1c22; } .handy .artwahl button { min-height: 42px; font-size: 15px; }
+.handy[data-macht=segen] #maechte .kacheln:not(.segen), .handy[data-macht=zorn] #maechte .kacheln:not(.zorn), .handy[data-macht=natur] #maechte .kacheln:not(.natur), .handy[data-macht=wille] #maechte .kacheln:not(.wille), .handy:not([data-macht=wille]) #maechte .lenkung { display: none; } .handy #leiste.fuenf { grid-template-columns: repeat(5, 1fr); }
+/* Hinweiszeile und Listen beim Wählen der Ziele */
+#wille { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: min(600px, calc(100vw - 730px)); min-width: 340px; background: #f1e5c9; color: #2a2013; border-radius: 7px; padding: 8px 8px 8px 15px; z-index: 5; box-shadow: 0 4px 22px rgb(0 0 0 / .35); animation: zufallauf .25s; } body.waehlt #zufall { display: none; }
+#wille header { display: flex; align-items: center; gap: 10px; } #wille header b { font: 600 19px/1.1 'Alegreya', serif; } #wille header span { flex: 1; line-height: 1.2; } #wille header .zu { margin-left: auto; background: #2a2013; color: #f8eed8; border-color: #2a2013; flex: none; } #wille header .zu:hover { background: #4a3920; }
+#wille.stups header span { animation: stups .4s; color: #a33a12; font-weight: 500; } @keyframes stups { 25% { transform: translateX(-5px); } 60% { transform: translateX(4px); } }
+#wille.liste { background: rgb(11 26 32 / .96); color: var(--text); border: 1px solid var(--linie); padding: 12px 13px 13px; width: min(600px, calc(100vw - 730px)); } #wille.liste header { margin-bottom: 10px; flex-wrap: wrap; } #wille.liste header span { color: var(--leise); flex: 1 1 200px; }
+#wille .auswahl { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: 6px; max-height: min(58vh, 520px); overflow-y: auto; scrollbar-width: thin; } #wille .auswahl button { display: grid; gap: 2px; align-content: start; text-align: left; white-space: normal; line-height: 1.2; padding: 8px 10px 9px; min-height: 46px; } #wille .auswahl b { font: 600 17px/1.15 'Alegreya', serif; } #wille .auswahl small { font-size: 14px; color: var(--leise); } #wille .auswahl button[aria-pressed=true] small { color: #3f4a46; }
+#wille .auswahl .mitbild { grid-template-columns: 26px 1fr; column-gap: 8px; } #wille .auswahl .mitbild svg { width: 24px; height: 24px; grid-row: 1 / 3; fill: none; stroke: #d9b8f5; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#steckbrief .stamm.wille { margin-left: 6px; border-color: #d9b8f5; color: #e3cdf8; } #steckbrief .schicksal { color: #e3cdf8; } #steckbrief .schicksal:empty { display: none; } #steckbrief .stamm[hidden] + .stamm.wille { margin-left: 0; }
+/* Mehrere Bitten würden Völker und Chronik aus einem niedrigen Fenster schieben: eine Karte, der Rest hinter dem Knopf */
+@media (max-height: 900px) { .gebet + .gebet { display: none; } .gebet .mehr { display: block; } }
+@media (max-width: 1190px) { #zufall, #ziel { top: 146px; } #meldung { top: 214px; } #steuer { left: 352px; } #rechts { top: 104px; } #wille { top: 146px; } #wille, #wille.liste { max-width: calc(100vw - 690px); min-width: 300px; } #wille .auswahl { grid-template-columns: 1fr; } }
 @media (max-width: 1080px) {
-  #zeit { width: 232px; } #steuer { left: 260px; gap: 6px; } #rechts { width: 250px; top: 104px; } #rede { left: 256px; right: 274px; } #maechte { width: 232px; } .kacheln { grid-template-columns: 1fr; } #zurerde { display: none; }
+  #wille, #wille.liste { max-width: calc(100vw - 530px); min-width: 280px; }
+  #zeit { width: 232px; } #steuer { left: 260px; gap: 6px; } #rechts { width: 250px; top: 104px; } #rede { left: 256px; right: 274px; } #maechte { width: 232px; } .kacheln { grid-template-columns: 1fr; } #steuer .gruppe button { padding-inline: 9px; } #wille .auswahl { max-height: calc(100vh - 340px); }
 }
 #leiste { display: none; } #qr { width: 210px; height: 210px; border-radius: 6px; image-rendering: pixelated; }
 
 /* ---------- Handy: Welt im Vollbild, Bedienung am Daumen ---------- */
 body.handy { --abstand: 8px; --unten: env(safe-area-inset-bottom, 0px); --oben: env(safe-area-inset-top, 0px); --links: env(safe-area-inset-left, 0px); --rechts: env(safe-area-inset-right, 0px); overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .handy input { user-select: text; -webkit-user-select: text; }
-.handy #start { left: 22px; right: 22px; bottom: calc(34px + var(--unten)); } .handy #start h1 { font-size: clamp(58px, 19vw, 96px); } .handy .startknoepfe button { min-height: 48px; }
+.handy #start { left: 22px; right: 22px; bottom: calc(40px + var(--unten)); } .handy #start h1 { font-size: clamp(58px, 19vw, 96px); } .handy .startknoepfe button { min-height: 48px; }
 .handy #zeit { left: calc(8px + var(--links)); top: calc(8px + var(--oben)); width: auto; max-width: min(64vw, 320px); padding: 6px 11px 7px; pointer-events: none; }
 .handy #zeitalter, .handy #zeitalter.lang { font-size: 23px; } .handy #lage { font-size: 13.5px; line-height: 1.22; } .handy #figuren, .handy #naechstes { display: none; } .handy #strahl { margin: 5px 0 0; gap: 2px; } .handy #strahl li { height: 4px; }
-.handy #steuer { left: 0; right: 0; top: auto; bottom: calc(112px + var(--unten)); padding: 0 calc(8px + var(--links)); flex-wrap: nowrap; justify-content: flex-start; gap: 7px; overflow-x: auto; scrollbar-width: none; } .handy #steuer::-webkit-scrollbar { display: none; }
-.handy .gruppe { flex: none; } .handy .gruppe button { min-height: 38px; padding: 6px 13px; }
-.handy #rede { z-index: 4; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); bottom: calc(62px + var(--unten)); gap: 52px; } .handy #rede { grid-template-columns: minmax(0, 1fr); } .handy #sprechen { width: 100%; padding: 3px; } .handy #wort { width: 0; font-size: 17px; padding: 6px 9px; } .handy #sprechen button.haupt { min-height: 38px; }
+.handy #steuer { left: 0; right: 0; top: auto; bottom: calc(118px + var(--unten)); padding: 0 calc(8px + var(--links)); flex-wrap: nowrap; justify-content: flex-start; gap: 7px; overflow-x: auto; scrollbar-width: none; } .handy #steuer::-webkit-scrollbar { display: none; }
+.handy .gruppe { flex: none; } .handy .gruppe button { min-height: 44px; padding: 6px 13px; } .handy #menueknopf { display: none; }
+.handy #rede { z-index: 4; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); bottom: calc(62px + var(--unten)); gap: 58px; } .handy #sprechen { width: 100%; padding: 3px; } .handy #wort { width: 0; font-size: 17px; padding: 6px 9px; } .handy #sprechen button { min-height: 44px; } .handy #an button { min-width: 40px; }
 .handy #gespraech { padding: 9px 14px; } .handy #gespraech p { font-size: 18px; } .handy #gespraech p.gott { font-size: 15px; } .handy #gespraech small { font-size: 13px; }
 .handy #leiste { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; padding: 0 var(--rechts) var(--unten) var(--links); background: rgb(9 21 27 / .96); border-top: 1px solid var(--linie); z-index: 6; }
 .handy #leiste button { display: grid; justify-items: center; gap: 1px; min-height: 55px; align-content: center; border: 0; border-radius: 0; background: none; padding: 4px 0; font-size: 12.5px; line-height: 1.1; color: var(--leise); } .handy #leiste svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .handy #leiste button[aria-pressed=true] { color: var(--gold); background: rgb(255 244 220 / .08); }
@@ -175,14 +213,61 @@ body.handy { --abstand: 8px; --unten: env(safe-area-inset-bottom, 0px); --oben: 
 .handy[data-blatt=segen] #maechte, .handy[data-blatt=zorn] #maechte, .handy[data-blatt=voelker] #voelker, .handy[data-blatt=leute] #voelker { display: block; } .handy[data-blatt=chronik] #chronik { display: flex; } .handy #steckbrief:not([hidden]), .handy #region:not([hidden]) { display: block; }
 .handy[data-blatt=segen] #maechte .zorn, .handy[data-blatt=zorn] #maechte .segen { display: none; } .handy #maechte h3 { display: none; } .handy .reiter { display: none; }
 .handy .kacheln { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; } .handy .kacheln button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 68px; text-align: center; font-size: 14px; background: var(--feld); } .handy .kacheln svg { width: 26px; height: 26px; }
-.handy #gebete { position: fixed; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); top: calc(96px + var(--oben)); pointer-events: none; } .handy .gebet { pointer-events: auto; padding: 8px 11px; } .handy .gebet + .gebet { display: none; } .handy .gebet q { font-size: 16px; } .handy .gebet button { min-height: 36px; } .handy[data-blatt] #gebete, .handy.einzeln #gebete { display: none; }
+.handy #gebete { position: fixed; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); top: var(--zeitunten, 118px); pointer-events: none; } .handy .gebet { pointer-events: auto; padding: 8px 11px; } .handy .gebet q { font-size: 16px; } .handy .gebet button { min-height: 44px; } .handy .gebet .mehr { margin-top: 5px; } .handy[data-blatt] #gebete, .handy.einzeln #gebete, .handy.zielen #gebete { display: none; }
 .handy.einzeln #rede, .handy.einzeln #steuer, .handy[data-blatt] #steuer, .handy[data-blatt] #rede { display: none; } .handy.einzeln.spricht #rede { display: grid; bottom: calc(62px + var(--unten)); } .handy.einzeln.spricht #steckbrief { display: none; }
-.handy #steckbrief .stamm { min-height: 38px; padding: 4px 12px; } .handy #steckbrief > button:not(.stamm) { width: 100%; min-height: 44px; background: var(--gold); color: #231705; font-weight: 700; border-color: var(--gold); position: sticky; bottom: 0; } .handy #steckbrief header button, .handy #region header button { min-width: 42px; min-height: 38px; } .handy #steckbrief { max-height: 56vh; max-height: 56dvh; }
-.handy .volk, .handy .person { padding: 5px 0; } .handy .name { font-size: 13px; } .handy #ziel { top: calc(100px + var(--oben)); width: max-content; max-width: 88vw; } .handy #meldung { top: calc(150px + var(--oben)); width: max-content; max-width: 88vw; } .handy dialog { padding: 18px 16px; max-height: 92dvh; } .handy #stammbaum { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(10px + var(--oben)) calc(12px + var(--rechts)) calc(12px + var(--unten)) calc(12px + var(--links)); } .handy #stammbaum h2 { font-size: 23px; } .handy #stammbaum button { min-height: 42px; } .handy .artinfo { min-height: 118px; }
+.handy #rechts > #steckbrief { max-height: 54vh; max-height: 54dvh; } .handy #steckbrief { padding-top: 0 !important; } .handy #steckbrief header { border-radius: 14px 14px 0 0; } .handy #steckbrief header button, .handy #region header button { min-width: 44px; min-height: 44px; } .handy #region button.haupt { min-height: 44px; } .handy #steckbrief .tun button { min-height: 44px; } .handy #steckbrief .bez button { min-height: 44px; } .handy .tagleiste { height: 44px; } .handy #steckbrief summary { padding: 12px 0; margin: -8px 0; } .handy .filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; } .handy .filter button { min-height: 44px; padding: 4px 13px; border-radius: 22px; flex: none; } .handy .bewohner input { min-height: 44px; font-size: 16px; } .handy .bewohner > button { min-height: 44px; } .handy #uhr { margin: 0; } .handy #uhr b { font-size: 15px; } .handy #uhr span { font-size: 13.5px; } .handy #uhr svg { width: 19px; height: 16px; }
+.handy button.volk, .handy button.person { padding: 5px 0; min-height: 44px; } .handy .name { font-size: 13px; } .name::after { content: ''; position: absolute; inset: -4px -8px -20px; } .handy #ziel { top: var(--zeitunten, 118px); width: max-content; max-width: 88vw; } .handy #meldung { top: calc(var(--zeitunten, 118px) + 56px); width: max-content; max-width: 88vw; } .handy dialog { padding: 18px 16px; max-height: 92vh; max-height: 92dvh; } .handy #stammbaum { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(10px + var(--oben)) calc(12px + var(--rechts)) calc(12px + var(--unten)) calc(12px + var(--links)); } .handy #stammbaum h2 { font-size: 23px; } .handy #stammbaum button { min-height: 44px; } .handy .artinfo { min-height: 118px; }
 @media (orientation: landscape) {
   .handy #maechte, .handy #rechts > section, .handy #steckbrief { left: auto; width: min(400px, 48vw); top: 0; max-height: none; border-width: 0 0 0 1px; border-radius: 0; padding-right: calc(14px + var(--rechts)); padding-top: calc(12px + var(--oben)); }
-  .handy #leiste button { min-height: 42px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 7px; } .handy #maechte, .handy #rechts > section { bottom: calc(42px + var(--unten)); } .handy #rede { right: auto; width: min(430px, 50vw); bottom: calc(48px + var(--unten)); } .handy #steuer { left: auto; right: var(--rechts); top: calc(8px + var(--oben)); bottom: auto; max-width: 56vw; } .handy #gebete { left: auto; width: 300px; top: calc(56px + var(--oben)); }
+  .handy #rechts > #steckbrief { max-height: none; }
+  .handy #leiste button { min-height: 44px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 7px; } .handy #maechte, .handy #rechts > section { bottom: calc(45px + var(--unten)); } .handy #rede { right: auto; width: min(430px, 50vw); bottom: calc(50px + var(--unten)); } .handy #steuer { left: auto; right: var(--rechts); top: calc(8px + var(--oben)); bottom: auto; max-width: 56vw; } .handy #gebete { left: auto; width: 300px; top: calc(60px + var(--oben)); }
   .handy[data-blatt] #rede { display: grid; }
   .handy #stammbaum[open] { display: grid; grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto minmax(0, 1fr); } .handy #stammbaum form { grid-column: 1 / -1; } .handy .baum { height: 100%; } .handy .artinfo { overflow-y: auto; }
 }
+/* Göttlicher Wille auf dem Handy: Hinweis oben, Listen als Blatt von unten (quer: von rechts) */
+.handy #wille { left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); top: var(--zeitunten, 118px); width: auto; max-width: none; min-width: 0; transform: none; animation: none; } .handy #wille header .zu { min-height: 44px; } .handy #wille header b { font-size: 17px; } .handy.waehlt #gebete, .handy.waehlt #steckbrief:not([hidden]) { display: none; }
+.handy #wille.liste { position: fixed; left: 0; right: 0; top: auto; bottom: calc(55px + var(--unten)); max-height: 62vh; max-height: 62dvh; display: flex; flex-direction: column; border-width: 1px 0 0; border-radius: 14px 14px 0 0; z-index: 7; animation: hoch .22s ease-out; width: auto; max-width: none; } .handy #wille.liste[hidden] { display: none; } .handy #wille .auswahl { grid-template-columns: 1fr; max-height: none; flex: 1; min-height: 0; -webkit-overflow-scrolling: touch; } .handy #wille .auswahl button { min-height: 52px; }
+.handy #steckbrief .stamm.wille { min-width: 84px; }
+@media (orientation: landscape) { .handy #wille { left: auto; top: calc(8px + var(--oben)); width: 42vw; z-index: 7; padding: 7px 8px 9px 13px; } .handy #wille header { flex-wrap: wrap; gap: 4px 10px; } .handy #wille header span { order: 3; flex: 1 0 100%; } .handy #wille header .zu { min-height: 44px; } .handy.waehlt #steuer { display: none; } .handy #wille.liste { left: auto; right: 0; top: 0; bottom: calc(45px + var(--unten)); width: min(420px, 52vw); max-width: none; max-height: none; border-width: 0 0 0 1px; border-radius: 0; padding: calc(10px + var(--oben)) calc(12px + var(--rechts)) 10px 13px; } }
+/* Textzeile der Andacht: Untertitel über Gespräch und Knöpfen, Silben leuchten im Takt */
+#chorzeile { position: absolute; left: 50%; bottom: var(--chorunten, 150px); transform: translateX(-50%); width: min(720px, calc(100vw - 740px)); min-width: 300px; box-sizing: border-box; text-align: center; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 8px 18px 10px; pointer-events: none; text-wrap: balance; font: 500 25px/1.3 'Alegreya', serif; z-index: 3; }
+#chorzeile[hidden] { display: none; }
+#chorzeile .wer { display: block; font: 700 12.5px/1.2 'Alegreya Sans'; letter-spacing: .09em; text-transform: uppercase; color: var(--leise); margin-bottom: 1px; }
+#chorzeile.vor .text { color: var(--gold); font-style: italic; } #chorzeile.chor .text { color: var(--text); font-weight: 700; } #chorzeile.chor { border-color: var(--gold); }
+#chorzeile .s { opacity: .62; transition: opacity .12s, color .12s, text-shadow .12s; } #chorzeile .s.g { opacity: 1; } #chorzeile .s.jetzt { opacity: 1; color: #fff; text-shadow: 0 0 10px rgb(255 214 130 / .95), 0 0 2px #fff; }
+@media (max-width: 1080px) { #chorzeile { width: min(620px, calc(100vw - 560px)); min-width: 260px; font-size: 22px; } }
+.handy #chorzeile { left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); width: auto; min-width: 0; transform: none; padding: 6px 12px 8px; font-size: 20px; line-height: 1.25; }
+.handy #chorzeile .wer { font-size: 11px; }
+@media (orientation: landscape) { .handy #chorzeile { right: auto; width: min(430px, 50vw); left: calc(8px + var(--links)); } }
+@media (prefers-reduced-motion: reduce) { #chorzeile .s { transition: none; } #chorzeile .s.jetzt { text-shadow: none; text-decoration: underline; text-underline-offset: 4px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01s !important; } }
+/* Zufälle: dezenter Hinweis mit „Hinsehen“ */
+#zufall { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 4px solid var(--gold); border-radius: var(--rund); padding: 6px 7px 6px 13px; max-width: min(460px, calc(100vw - 720px)); min-width: 290px; line-height: 1.2; font-weight: 500; animation: zufallauf .35s; z-index: 4; }
+#zufall.gross { border-left-color: var(--zorn); } #zufall.heiter { border-left-color: var(--segen); } #zufall span { flex: 1; } #zufall button { flex: none; } #zufall .zu { background: none; border: 0; padding: 4px 8px; font-size: 18px; color: var(--leise); }
+@keyframes zufallauf { from { opacity: 0; transform: translate(-50%, -8px); } }
+body.zielen #zufall { display: none; } body:not(.handy) #zufallzeile { display: block; margin: 6px 0 10px; }
+.handy #zufall { top: auto; bottom: var(--zufallunten, calc(172px + var(--unten))); left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); transform: none; max-width: none; min-width: 0; animation: none; } .handy #zufall button { min-height: 44px; } .handy #zufall .zu { min-width: 44px; }
+/* Über einem offenen Blatt rückt der Hinweis unter die Zeittafel, sonst liefe er ungesehen ab */
+.handy[data-blatt] #zufall, .handy.einzeln #zufall { top: var(--zeitunten, 118px); bottom: auto; background: rgb(11 26 32 / .96); }
+@media (orientation: landscape) { .handy #zufall { right: auto; width: min(400px, 48vw); bottom: var(--zufallunten, calc(112px + var(--unten))); } .handy[data-blatt] #zufall, .handy.einzeln #zufall { width: min(400px, calc(50vw - 8px - var(--links))); bottom: auto; } }
+
+/* ---------- Startbild: steht, bis alle Shader übersetzt sind, und blendet dann in die lebende Erde über ---------- */
+#vorhang { position: fixed; inset: 0; background: #000 url(img/titel-quer.webp) center / auto 100% no-repeat; pointer-events: none; transition: opacity 1s; } body.bereit #vorhang { opacity: 0; }
+#vorhang p { position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(300px, 70vw); text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--leise); font-variant-numeric: tabular-nums; } #vorhang i { display: block; height: 3px; border-radius: 2px; background: rgb(255 244 220 / .16); overflow: hidden; } #vorhang i::after { content: ''; display: block; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(var(--w, 0)); transition: transform .3s; }
+body:not(.titel) #vorhang p { bottom: 24%; font-size: 17px; color: var(--text); text-shadow: 0 1px 12px #000; } body:not(.bereit) #spiel { visibility: hidden; }
+@media (orientation: portrait) { #vorhang { background-image: url(img/titel-hoch.webp); } }
+/* Beim Schreiben gehört der Platz über der Tastatur dem Gespräch */
+.handy.tippt #gebete, .handy.tippt #steuer { display: none; }
+@media (orientation: portrait) { .handy #wille.liste header span { flex: 1 1 130px; } }
+@media (orientation: landscape) { .handy #rede { gap: 8px; } .handy.tippt #zeit, .handy.tippt #leiste, .handy.tippt #chorzeile { display: none; } .handy.tippt #rede { bottom: calc(6px + var(--unten)); } }
+.startknoepfe button.wartet { opacity: .75; } .steht { color: var(--leise); margin-bottom: 12px; }
+
+/* ---------- Finger statt Maus: jede Fläche groß genug, Schilder im Weg lassen beim Zielen durch ---------- */
+body.zielen:not(.waehlt) .name, body.zielen:not(.waehlt) .gedanke { pointer-events: none; }
+.handy .kacheln button { padding-inline: 2px; } @media (min-width: 390px) { .handy .kacheln { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); } } @media (max-width: 389px) { .handy .kacheln button { font-size: 13px; } } .handy #tempo button { min-width: 44px; padding-inline: 8px; } .handy #tempo button:first-child { padding-inline: 12px; }
+.handy dialog button, .handy dialog .knopf, .handy dialog select { min-height: 44px; } .handy dialog .knopf { display: inline-flex; align-items: center; } .handy dialog #zufallzeile { margin: 0; } .handy dialog label:has(> [type=checkbox]) { display: flex; align-items: center; gap: 10px; min-height: 44px; } .handy dialog [type=checkbox] { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--gold); } .handy #laut { height: 44px; width: min(220px, 50vw); }
+@media (pointer: coarse) {
+  body:not(.handy) button, body:not(.handy) .knopf, body:not(.handy) select, body:not(.handy) .kacheln button { min-height: 44px; } body:not(.handy) .name { min-height: 0; } body:not(.handy) .tagleiste { height: 44px; } body:not(.handy) #laut { height: 44px; } body:not(.handy) #rechts { top: 72px; }
+  body:not(.handy) #steckbrief header button { min-width: 44px; } body:not(.handy) dialog label:has(> [type=checkbox]) { display: flex; align-items: center; gap: 10px; min-height: 44px; } body:not(.handy) dialog [type=checkbox] { width: 24px; height: 24px; flex: none; margin: 0; } body:not(.handy) #steckbrief summary { padding: 12px 0; margin: -8px 0; }
+}
+@media (pointer: coarse) and (max-width: 1190px) { body:not(.handy) #rechts { top: 126px; } body:not(.handy) #zufall, body:not(.handy) #wille, body:not(.handy) #ziel { top: 132px; } body:not(.handy) #meldung { top: 206px; } }

@@ -3,6 +3,9 @@
 import { klemme } from './zufall.js';
 import { kann } from './volk.js';
 import { weltpolitik, systemnaehe, staat } from './politik.js';
+import { PHAENOMENE, fernPhaenomen } from './phaenomene.js';
+import { istWille, fernWille } from './wille.js';
+import { bereinigeName, gross, ortFall, ortMit, ortVerb, leute, grosseZahl, verbZahl, reichNom, reichDat, reichVerb } from './grammatik.js';
 
 // Name, Breite, Länge, Tragfähigkeit in Millionen (mit moderner Technik)
 export const REGIONEN = [
@@ -15,13 +18,12 @@ const winkel = (a, b) => Math.acos(klemme(a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 const ABSTAND = REGIONEN.map((a) => REGIONEN.map((b) => winkel(a.dir, b.dir))), VON_INSEL = REGIONEN.map((a) => winkel(INSEL, a.dir));
 const ERTRAG = [0.0004, 0.002, 0.012, 0.035, 0.22, 0.72, 1, 1.08];     // welchen Anteil der Tragfähigkeit die Technik erschließt
 
-// Insel: Menschen je Figur und wie viele die Insel ernähren kann
-// Bis zur Dorfzeit ist jede Figur genau ein Mensch.
+// Nur zum Rechnen (Enge, Auswanderung): wie dicht eine Zeit lebt, gemessen an dem, was die Insel ernähren kann. Gezeigt wird das nirgends, jede Figur ist genau ein Mensch.
 export const JE_FIGUR = [1, 1, 14, 100, 1500, 8500, 15000, 16500];
-export const INSEL_VOLL = [130, 230, 5200, 38000, 520000, 2700000, 4700000, 5600000];
+export const INSEL_VOLL = [240, 420, 5200, 38000, 520000, 2700000, 4700000, 5600000];
 export const seelen = (v) => v.pop * JE_FIGUR[v.stufe || 0] * ((v.stufe || 0) < 2 ? 1 : v.dichte || 0.55);
-// Wie viele Figuren die Insel zeigt: erst alle, später wächst die Menge gedämpft mit der Bevölkerung
-export const sichtbar = (sim) => { let s = 0; if (sim.ort !== null) s = sim.inselbewohner; else for (const v of sim.voelker) s += seelen(v); return Math.round(Math.min(3000, Math.max(sim.menschen, sim.menschen * Math.pow(Math.max(1, s / Math.max(1, sim.menschen)), 0.27)))); };
+// Wie viele Figuren zu sehen sind: alle, die leben, und sonst niemand
+export const sichtbar = (sim) => sim.menschen;
 
 export function neueWelt() { return { regionen: REGIONEN.map(() => null), reiche: [], naechstes: 1, enge: 0, gemeldet: {} }; }
 const reich = (w, id) => w.reiche.find((r) => r.id === id);
@@ -58,7 +60,7 @@ function inselEnge(sim) {
     // Enge macht Streit: Stimmung und Nachbarschaft leiden, Vorräte werden knapp
     for (const v of sim.voelker) { v.stimmung = klemme(v.stimmung - 0.05 * zu); v.nahrung *= 1 - 0.10 * zu; }
     for (const a of sim.voelker) for (const b of sim.voelker) if (a.id < b.id) a.beziehung[b.id] = b.beziehung[a.id] = klemme((a.beziehung[b.id] ?? 0) - 0.075 * zu, -1, 1);
-    if (!(sim.takt < w.gemeldet.enge)) { w.gemeldet.enge = sim.takt + 1600; sim.schreibe(hafen.length ? `Die Insel ist überfüllt: ${zahl(menschen)} Menschen streiten um Land. Immer mehr wandern aus.` : `Die Insel ist überfüllt: ${zahl(menschen)} Menschen streiten um jedes Stück Land. Es gibt keinen Ausweg über das Meer.`, 'zorn'); }
+    if (!(sim.takt < w.gemeldet.enge)) { w.gemeldet.enge = sim.takt + 1600; sim.schreibe(hafen.length ? `Die Insel ist überfüllt: ${leute(menschen)} streiten um Land. Immer mehr wandern aus.` : `Die Insel ist überfüllt: ${leute(menschen)} streiten um jedes Stück Land. Es gibt keinen Ausweg über das Meer.`, 'zorn'); }
   }
   // Auswandern nimmt Druck von der Insel
   if (hafen.length && (w.enge > 0.3 || hafen.some((v) => v.hungersnot))) {      // Enge und Hunger treiben aufs Meer
@@ -67,20 +69,20 @@ function inselEnge(sim) {
     if (frei.length && sim.z.chance(0.34 + w.enge * 0.4)) {
       const r = frei[sim.z.ganz(Math.min(3, frei.length))], erst = !w.reiche.some((q) => q.volk === v.id), re = reichVon(sim, v);
       besiedle(sim, r.i, re.id, Math.max(0.002, grenze(r.i, st) * 0.04));
-      sim.schreibe(erst ? `Schiffe der ${v.name} landen in ${r.name}. Sie gründen ihr erstes Land in der Ferne.` : `Siedler der ${v.name} erreichen ${r.name}.`, erst ? 'zeit' : 'volk');
+      sim.schreibe(erst ? `Schiffe der ${v.name} landen ${ortMit(r.name, 'in')}. Sie gründen ihr erstes Land in der Ferne.` : `Siedler der ${v.name} erreichen ${ortFall(r.name, 'akk')}.`, erst ? 'zeit' : 'volk');
       w.fahrt = { nach: r.i, takt: sim.takt };
     }
   }
 }
-const NF1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }), NF0 = new Intl.NumberFormat('de-DE');
-const zahl = (x) => (x >= 1e6 ? `${NF1.format(x / 1e6)} Millionen` : NF0.format(Math.round(x)));
 
 // ---------- Die Welt (alle 100 Takte) ----------
 export function weltzeit(sim) {
   const w = sim.erde, z = sim.z;
   if (!sim.voelker.length && !w.reiche.length) return;
   inselEnge(sim);
-  const spitze = weltstufe(sim); w.stufe = Math.max(w.stufe || 0, spitze); const st = w.stufe, leben = klemme(0.4 + 0.6 * sim.wuchs) * (1 - 0.25 * sim.erwaermung);
+  const spitze = weltstufe(sim); w.stufe = Math.max(w.stufe || 0, spitze); const st = w.stufe;
+  // Eine Dürre auf der Insel spürt die übrige Welt kaum, ein Winter nach Einschlag oder Eiszeit trifft alle
+  const wuchs = 1 + (sim.wuchs - 1) * (sim.effekte.some((e) => e.typ === 'impaktwinter' || e.typ === 'eiszeit') ? 0.8 : 0.12), leben = klemme(0.4 + 0.6 * wuchs) * (1 - 0.25 * sim.erwaermung);
   const besetzt = REGIONEN.filter((r) => w.regionen[r.i]);
   for (const { i, name } of besetzt) {
     const r = w.regionen[i], voll = grenze(i, st) * leben, druck = r.ew / voll; r.druck = druck;
@@ -88,23 +90,23 @@ export function weltzeit(sim) {
     r.ew = Math.max(0.0005, r.ew + r.ew * (druck < 1 ? 0.34 * (1 - druck * 0.80) : -0.035 * Math.min(2, druck)) * (krieg ? 0.3 : 1) + voll * 0.004);
     // Ernten schwanken. Länder im Frieden gleichen Mangel durch Handel aus, im Krieg bleibt jeder allein.
     r.ernte = klemme((r.ernte ?? 1) * 0.55 + 0.45 * (1 + z.normal() * 0.34 * (1 - st * 0.06)), 0.3, 1.7);
-    const eigen = r.ernte * Math.min(1.25, sim.wuchs) * (1 - 0.3 * sim.erwaermung) / Math.max(0.35, druck), satt = eigen >= 0.95 || krieg ? eigen : eigen + (0.95 - eigen) * Math.min(0.75, 0.12 * st); r.satt = klemme(satt, 0, 1.2);
-    r.hunger = klemme((0.86 - satt) / 0.5); if (r.hunger > 0) { const tote = r.ew * 0.055 * r.hunger; r.ew -= tote; r.stimmung = klemme(r.stimmung - 0.09 * r.hunger); r.druck = druck + r.hunger * 0.4; if (r.hunger > 0.28 && !(sim.takt < r.notGemeldet) && !(sim.takt < w.gemeldet.not)) { r.notGemeldet = sim.takt + 2500; w.gemeldet.not = sim.takt + 500; sim.schreibe(`Hungersnot in ${name}: Die Ernte ist ausgefallen, ${zahl(Math.max(1, tote * 1e6))} Menschen verhungern.`, 'zorn'); } }
+    const eigen = r.ernte * Math.min(1.25, wuchs) * (1 - 0.3 * sim.erwaermung) / Math.max(0.35, druck), satt = eigen >= 0.95 || krieg ? eigen : eigen + (0.95 - eigen) * Math.min(0.75, 0.12 * st); r.satt = klemme(satt, 0, 1.2);
+    r.hunger = klemme((0.86 - satt) / 0.5); if (r.hunger > 0) { const tote = r.ew * 0.04 * r.hunger; r.ew -= tote; r.stimmung = klemme(r.stimmung - 0.09 * r.hunger); r.druck = druck + r.hunger * 0.4; if (r.hunger > 0.28 && !(sim.takt < r.notGemeldet) && !(sim.takt < w.gemeldet.not)) { r.notGemeldet = sim.takt + 2500; w.gemeldet.not = sim.takt + 500; sim.schreibe(`Hungersnot ${ortMit(name, 'in')}: Die Ernte ist ausgefallen, ${leute(Math.max(1, tote * 1e6))} ${verbZahl(tote * 1e6, 'verhungert', 'verhungern')}.`, 'zorn'); } }
     r.stimmung = klemme(r.stimmung + (druck > 0.92 ? -0.03 : 0.012) + (krieg ? -0.03 : 0) - (r.stimmung - 0.6) * 0.06);
     r.glaube = klemme(r.glaube * (st >= 4 ? 0.9975 : 1) + sim.gottNah * 0.004);
     if (r.seuche) { const tote = r.ew * 0.05 * (st >= 5 ? 0.35 : 1); r.ew -= tote; if (--r.seuche <= 0) r.seuche = 0; else if (z.chance(0.35)) { const n = nachbarn(i).filter((k) => w.regionen[k] && !w.regionen[k].seuche && !w.regionen[k].immun); if (n.length) { w.regionen[z.wahl(n)].seuche = 5; } } r.immun = true; } else if (r.immun && z.chance(0.03)) r.immun = false;
     // Von vollen in leere Länder ziehen
-    if (druck > 0.36 && z.chance(0.42 * druck + r.hunger * 0.3)) { const n = nachbarn(i, st).filter((k) => !w.regionen[k]); if (n.length) { const k = n[z.ganz(Math.min(2, n.length))]; besiedle(sim, k, r.reich, Math.max(0.002, r.ew * 0.03)); r.ew *= 0.97; w.fahrt = { von: i, nach: k, takt: sim.takt }; if (!(sim.takt < w.gemeldet.zug)) { w.gemeldet.zug = sim.takt + 250; sim.schreibe(`Siedler aus ${name} ziehen nach ${REGIONEN[k].name}.`, 'volk'); } } }
+    if (druck > 0.36 && z.chance(0.42 * druck + r.hunger * 0.3)) { const n = nachbarn(i, st).filter((k) => !w.regionen[k]); if (n.length) { const k = n[z.ganz(Math.min(2, n.length))]; besiedle(sim, k, r.reich, Math.max(0.002, r.ew * 0.03)); r.ew *= 0.97; w.fahrt = { von: i, nach: k, takt: sim.takt }; if (!(sim.takt < w.gemeldet.zug)) { w.gemeldet.zug = sim.takt + 250; sim.schreibe(`Siedler aus ${ortFall(name, 'dat')} ziehen ${ortFall(REGIONEN[k].name, 'nach')}.`, 'volk'); } } }
     // Ferne, unzufriedene Länder sagen sich los
     const eig = besetzt.filter((q) => w.regionen[q.i].reich === r.reich).length;
     if (st >= 3 && st < 7 && eig > 2 && w.reiche.length < 14 && z.chance(0.012 * eig * (1.15 - r.stimmung) * (st >= 4 ? 1.5 : 0.8))) {
-      let nn; do nn = z.wahl(NAME_A) + z.wahl(NAME_B); while (w.reiche.some((q) => q.name === nn));
+      let nn; do nn = bereinigeName(z.wahl(NAME_A) + z.wahl(NAME_B)); while (w.reiche.some((q) => q.name === nn));
       const alt = reich(w, r.reich), neu = gruende(sim, w, nn, (alt.farbe + z.bereich(0.2, 0.8)) % 1, null); neu.beziehung[alt.id] = alt.beziehung[neu.id] = -0.45; r.reich = neu.id; r.stimmung = 0.75;
-      sim.schreibe(`${name} erklärt sich unabhängig von den ${alt.name} und nennt sich ${nn}.`, 'zeit');
+      sim.schreibe(`${ortFall(name, 'nom', true)} ${ortVerb(name, 'erklärt', 'erklären')} sich unabhängig von ${reichDat(alt)} und ${ortVerb(name, 'nennt', 'nennen')} sich ${nn}.`, 'zeit');
     }
   }
   for (const q of w.reiche) weltpolitik(sim, q, w.regionen.filter((r) => r?.reich === q.id), st);
-  reicheHandeln(sim, st);
+  reicheHandeln(sim, st); besiegte(sim);
   w.reiche = w.reiche.filter((q) => w.regionen.some((r) => r?.reich === q.id));
   for (const a of w.reiche) for (const k of Object.keys(a.krieg)) if (!reich(w, +k)) delete a.krieg[k];
   const voll = REGIONEN.reduce((s, r) => s + r.voll, 0), da = REGIONEN.reduce((s, r) => s + (w.regionen[r.i] ? r.voll : 0), 0);
@@ -115,8 +117,22 @@ export function weltzeit(sim) {
 // Über Land bis etwa 4000 km, mit Schiffen weiter
 export const nachbarn = (i, st = 0) => REGIONEN.filter((r) => r.i !== i && ABSTAND[i][r.i] < (st >= 4 ? 1.6 : st >= 3 ? 0.95 : 0.72)).sort((a, b) => ABSTAND[i][a.i] - ABSTAND[i][b.i]).map((r) => r.i);
 
+// Was der Krieg je Schritt (100 Takte) in einem Land an der Front fordert. Auch wer an vielen Grenzen zugleich kämpft, hat nur ein Volk zu verlieren:
+// Die Verluste fallen je Land einmal an, mit jeder weiteren Front etwas höher, und verteilen sich auf seine Kriege
+const OPFER = (st) => 0.0015 + 0.0009 * Math.min(st, 5);
+function fronten(w, st, land) {
+  const n = new Map(); for (const a of w.reiche) for (const b of w.reiche) if (a.id !== b.id && a.krieg[b.id]) { const lb = new Set(land(b.id)); for (const i of land(a.id)) if (nachbarn(i, st).some((k) => lb.has(k))) n.set(i, (n.get(i) || 0) + 1); }
+  for (const [i, k] of n) { const alle = w.regionen[i].ew * OPFER(st) * Math.min(2, 0.8 + 0.2 * k); n.set(i, { rest: alle, je: alle / k }); } return n;
+}
+const merkeTote = (a, b, tote) => { for (const [p, q] of [[a, b], [b, a]]) (p.kriegstote ||= {})[q.id] = (p.kriegstote[q.id] || 0) + tote; };
+// Liefert die Toten dieses einen Kriegs und schließt die Rechnung
+function kriegsende(a, b) { const t = a.kriegstote?.[b.id] || 0; for (const [p, q] of [[a, b], [b, a]]) { p.krieg[q.id] = false; if (p.kriegstote) delete p.kriegstote[q.id]; delete p.tote; } return t * 1e6 >= 1 ? `Der Krieg kostete ${leute(t * 1e6, 'akk')} das Leben.` : 'Zum Glück kam es nie zu einer Schlacht.'; }
+// Wer sein letztes Land verloren hat, verschwindet von der Karte, seine Toten nicht
+function besiegte(sim) { const w = sim.erde; for (const q of w.reiche) if (!w.regionen.some((r) => r?.reich === q.id)) for (const a of w.reiche) if (a !== q && a.krieg[q.id]) sim.schreibe(`${gross(reichNom(q))} ${reichVerb(q, 'verliert', 'verlieren')} im Krieg gegen ${reichNom(a)} ${reichVerb(q, 'sein', 'ihr')} letztes Land. ${kriegsende(a, q)}`, 'zorn'); }
+const kaempft = (a) => Object.values(a.krieg).some(Boolean);
+
 function reicheHandeln(sim, st) {
-  const w = sim.erde, z = sim.z, land = (id) => REGIONEN.filter((r) => w.regionen[r.i]?.reich === id).map((r) => r.i);
+  const w = sim.erde, z = sim.z, land = (id) => REGIONEN.filter((r) => w.regionen[r.i]?.reich === id).map((r) => r.i), front = fronten(w, st, land);
   const macht = (a) => land(a.id).reduce((s, i) => s + Math.pow(w.regionen[i].ew, 0.7) * (0.5 + w.regionen[i].stimmung), 0.01);
   for (const a of w.reiche) for (const b of w.reiche) {
     if (a.id >= b.id) continue;
@@ -125,22 +141,28 @@ function reicheHandeln(sim, st) {
     const druck = Math.max(...la.map((i) => w.regionen[i].druck || 0), ...lb.map((i) => w.regionen[i].druck || 0));
     if (!a.krieg[b.id]) {
       // Enge und gemeinsame Grenzen reiben, Handel und Reife verbinden
-      q += z.normal() * 0.05 - (grenzen.length ? 0.028 * Math.max(0, druck - 0.55) * 2 : 0) + (st >= 6 ? 0.022 : 0.004) + (sim.friedenswille || 0) * 6 + systemnaehe(a, b, st) - q * 0.015;
+      // Wer gerade erst Frieden geschlossen hat, schluckt mehr: Die Erinnerung an den letzten Krieg hält 4000 Takte lang
+      const naehe = systemnaehe(a, b, st), mild = sim.takt - (a.friede?.[b.id] ?? -1e9) < 4000 ? 0.25 : 1; q += z.normal() * 0.05 + (st >= 6 ? 0.022 : 0.004) + (sim.friedenswille || 0) * 6 + Math.max(0, naehe) - q * 0.015 - mild * ((grenzen.length ? 0.032 * Math.max(0, druck - 0.6) : 0) - Math.min(0, naehe));
       if (q < -0.55 && grenzen.length && st < 7) {
-        a.krieg[b.id] = b.krieg[a.id] = true; a.muede = b.muede = 0; a.anlass = druck > 0.85 ? 'Land' : 'Macht';
-        sim.schreibe(`Krieg! ${a.name} und ${b.name} kämpfen um ${druck > 0.85 ? `Land: In ${REGIONEN[[...la, ...lb].sort((x, y) => (w.regionen[y].druck || 0) - (w.regionen[x].druck || 0))[0]].name} ist kein Platz mehr` : systemnaehe(a, b, st) < -0.012 ? `die richtige Ordnung, ${staat(a).name} gegen ${staat(b).name}` : 'die Vorherrschaft'}.`, 'zorn');
+        for (const q of [a, b]) if (!kaempft(q)) q.muede = 0; a.krieg[b.id] = b.krieg[a.id] = true; a.anlass = druck > 0.85 ? 'Land' : 'Macht';
+        sim.schreibe(`Krieg! ${gross(reichNom(a))} und ${reichNom(b)} kämpfen um ${druck > 0.85 ? `Land: ${ortMit(REGIONEN[[...la, ...lb].sort((x, y) => (w.regionen[y].druck || 0) - (w.regionen[x].druck || 0))[0]].name, 'In')} ist kein Platz mehr` : systemnaehe(a, b, st) < -0.008 ? `die richtige Ordnung, ${staat(a).art} gegen ${staat(b).art}` : 'die Vorherrschaft'}.`, 'zorn');
         const kriege = w.reiche.filter((r) => Object.values(r.krieg).some(Boolean)).length; if (st >= 4 && kriege >= 4 && !(sim.takt < w.gemeldet.wk)) { w.gemeldet.wk = sim.takt + 3000; sim.schreibe('Die Welt steht in Flammen. Es ist ein Weltkrieg.', 'zorn'); }
       }
     } else {
-      const ma = macht(a) * z.bereich(0.6, 1.4), mb = macht(b) * z.bereich(0.6, 1.4), schwer = 0.018 + 0.012 * Math.min(st, 5); let tote = 0;
-      for (const [i, k] of grenzen) for (const r of [w.regionen[i], w.regionen[k]]) { const t = r.ew * schwer; r.ew -= t; tote += t; r.stimmung = klemme(r.stimmung - 0.03); }
-      a.tote = (a.tote || 0) + tote; a.muede += 0.09; b.muede += 0.09;
-      if (grenzen.length && z.chance(0.4)) { const [s, v] = ma > mb ? [a, b] : [b, a], [i, k] = z.wahl(grenzen), ziel = s === a ? k : i; if (z.chance(klemme(Math.max(ma, mb) / Math.min(ma, mb) / 4))) { w.regionen[ziel].reich = s.id; w.regionen[ziel].stimmung = 0.35; sim.schreibe(`${s.name} erobert ${REGIONEN[ziel].name} von ${v.name}.`, 'zorn'); } }
+      const ma = macht(a) * z.bereich(0.6, 1.4), mb = macht(b) * z.bereich(0.6, 1.4); let tote = 0;
+      for (const i of new Set(grenzen.flat())) { const f = front.get(i), r = w.regionen[i]; if (!f) continue; const t = Math.min(f.je, f.rest); f.rest -= t; r.ew -= t; tote += t; r.stimmung = klemme(r.stimmung - 0.03); }
+      merkeTote(a, b, tote); a.muede += 0.09; b.muede += 0.09;
+      if (grenzen.length && z.chance(0.4)) { const [s, v] = ma > mb ? [a, b] : [b, a], [i, k] = z.wahl(grenzen), ziel = s === a ? k : i; if (z.chance(klemme(Math.max(ma, mb) / Math.min(ma, mb) / 4))) { w.regionen[ziel].reich = s.id; w.regionen[ziel].stimmung = 0.35; sim.schreibe(`${gross(reichNom(s))} ${reichVerb(s, 'erobert', 'erobern')} ${ortFall(REGIONEN[ziel].name, 'akk')} von ${reichDat(v)}.`, 'zorn'); } }
       q += 0.05 + (sim.friedenswille || 0) * 9 + (a.muede + b.muede) * 0.035;
-      if (q > -0.1 || !grenzen.length) { a.krieg[b.id] = b.krieg[a.id] = false; q = Math.max(q, 0.08); sim.schreibe(`Frieden zwischen ${a.name} und ${b.name}. Der Krieg kostete ${zahl(Math.max(1, a.tote * 1e6))} Menschen das Leben.`, 'segen'); a.tote = 0; }
+      if (q > -0.1 || !grenzen.length) { q = Math.max(q, 0.08); (a.friede ||= {})[b.id] = sim.takt; sim.schreibe(`Frieden zwischen ${reichDat(a)} und ${reichDat(b)}. ${kriegsende(a, b)}`, 'segen'); }
     }
     a.beziehung[b.id] = b.beziehung[a.id] = klemme(q, -1, 1);
   }
+}
+// Das zweite Volk eines Landes heißt nicht wie ein Reich, zu dem es nicht gehört, auch nicht, wenn das Land den Herrn wechselt
+const VOLKSNAMEN = ['Halani', 'Brevon', 'Tisaki', 'Ogoni', 'Werani', 'Pellost', 'Yamuri', 'Deskor', 'Ilvani', 'Runesh', 'Zadori', 'Quelven'];
+export function ohneNamensvetter(sim) {
+  const da = new Set(sim.erde.reiche.map((r) => r.name)); sim.voelker.forEach((v, k) => { if (!k || !da.has(v.name)) return; const alle = VOLKSNAMEN.filter((n) => !da.has(n) && !sim.voelker.some((o) => o.name === n)); if (!alle.length) return; const alt = v.name; v.name = sim.z.wahl(alle); sim.gebaeudeVersion++; if (sim.chronik.length) sim.schreibe(`Die ${alt} wollen nicht länger verwechselt werden und nennen sich jetzt ${v.name}.`, 'volk'); });
 }
 export const welt = (sim) => sim.erde.regionen.reduce((s, r) => s + (r ? r.ew : 0), 0);      // in Millionen
 export const imKrieg = (sim, i) => { const r = sim.erde.regionen[i], q = r && reich(sim.erde, r.reich); return !!q && Object.values(q.krieg).some(Boolean); };
@@ -148,16 +170,18 @@ export const reichBei = (sim, i) => { const r = sim.erde.regionen[i]; return r ?
 
 // ---------- Gott handelt fern der Insel ----------
 export function weltEreignis(sim, typ, i) {
-  const r = sim.erde.regionen[i], name = REGIONEN[i].name, vor = r?.ew || 0; if (!r) { sim.schreibe(`${name} ist unbewohnt. Niemand sieht, was du dort tust.`, ''); return null; }
-  const tote = (x) => { r.ew *= 1 - x; return zahl(Math.max(1, (vor - r.ew) * 1e6)); }, s = w => sim.schreibe(w, 'zorn'), g = w => sim.schreibe(w, 'segen');
+  const r = sim.erde.regionen[i], name = REGIONEN[i].name, vor = r?.ew || 0; if (!r) { sim.schreibe(`${ortFall(name, 'nom', true)} ${ortVerb(name, 'ist', 'sind')} unbewohnt. Niemand sieht, was du dort tust.`, ''); return null; }
+  if (PHAENOMENE[typ]) return fernPhaenomen(sim, typ, REGIONEN[i].name, r);
+  if (istWille(typ)) return fernWille(sim, typ, name, r);
+  const toteN = (x) => { r.ew *= 1 - x; return Math.max(1, (vor - r.ew) * 1e6); }, tote = (x) => grosseZahl(toteN(x)), toteT = (x) => { const k = toteN(x); return Math.round(k) === 1 ? 'Ein Toter' : `${grosseZahl(k)} Tote`; }, s = w => sim.schreibe(w, 'zorn'), g = w => sim.schreibe(w, 'segen');
   const nah = (x) => { for (const k of nachbarn(i)) if (w2(k)) w2(k).ew *= 1 - x; }, w2 = (k) => sim.erde.regionen[k];
-  if (typ === 'meteor') { const t = tote(0.72); nah(0.12); r.stimmung = 0.1; sim.effekte.push({ typ: 'impaktwinter', x: 0, z: 0, r: 0, rest: 800, dauer: 800 }); s(`Der Einschlag in ${name} löscht ${t} Menschen aus. Staub zieht um die ganze Erde.`); }
-  else if (typ === 'seuche') { r.seuche = 7; r.stimmung = klemme(r.stimmung - 0.2); s(`In ${name} bricht eine Seuche aus. Sie wandert mit den Reisenden.`); }
-  else if (typ === 'tsunami') s(`Eine Riesenwelle trifft ${name}: ${tote(0.07)} Tote.`); else if (typ === 'blitz') s(`Ein Blitz schlägt in ${name} ein. ${zahl(sim.z.bereich(1, 40))} Menschen sterben, Millionen reden davon.`); else if (typ === 'erdrutsch') s(`Ein Erdrutsch verschüttet Dörfer in ${name}: ${tote(0.0008)} Tote.`);
-  else if (typ === 'manna') { r.ernte = 1.7; r.hunger = 0; r.ew *= 1.03; r.stimmung = klemme(r.stimmung + 0.3); g(`Nahrung fällt vom Himmel über ${name}.`); } else if (typ === 'funke') { r.stimmung = klemme(r.stimmung + 0.2); for (const v of sim.voelker) v.wissen *= 1.01; g(`Über ${name} steht ein Licht. Eine neue Schule des Denkens entsteht.`); }
-  else if (typ === 'tornado') s(`Ein Tornado zieht durch ${name}: ${tote(0.0006)} Tote.`); else if (typ === 'waldbrand') { r.ernte = (r.ernte ?? 1) * 0.7; s(`In ${name} brennen die Wälder: ${tote(0.0005)} Tote.`); } else if (typ === 'erdfall') s(`In ${name} bricht der Boden ein: ${tote(0.0001)} Tote.`); else if (typ === 'saurier') s(`In ${name} laufen wieder Dinosaurier herum. ${tote(0.0004)} Menschen haben sie unterschätzt.`);
-  else if (typ === 'quelle') { r.ernte = 1.5; r.hunger = 0; g(`In ${name} entspringt eine neue Quelle. Die Felder ergrünen.`); } else if (typ === 'engel') { r.glaube = klemme(r.glaube + 0.25); g(`Über ${name} erscheint ein Engel. Millionen haben ihn gesehen.`); } else if (typ === 'jungbrunnen') { r.seuche = 0; r.ew *= 1.01; r.stimmung = klemme(r.stimmung + 0.2); g(`In ${name} werden die Alten wieder jung.`); } else return null;
-  r.glaube = klemme(r.glaube + 0.14); sim.gottNah = 1; sim.zaehler[['manna', 'funke', 'quelle', 'engel', 'jungbrunnen'].includes(typ) ? 'segen' : 'zorn']++; return r;
+  if (typ === 'meteor') { const t = tote(0.72); nah(0.12); r.stimmung = 0.1; sim.effekte.push({ typ: 'impaktwinter', x: 0, z: 0, r: 0, rest: 800, dauer: 800 }); s(`Der Einschlag ${ortMit(name, 'in')} löscht ${t} Menschen aus. Staub zieht um die ganze Erde.`); }
+  else if (typ === 'seuche') { r.seuche = 7; r.stimmung = klemme(r.stimmung - 0.2); s(`${ortMit(name, 'In')} bricht eine Seuche aus. Sie wandert mit den Reisenden.`); }
+  else if (typ === 'tsunami') s(`Eine Riesenwelle trifft ${ortFall(name, 'akk')}: ${toteT(0.07)}.`); else if (typ === 'blitz') s(`Ein Blitz schlägt ${ortMit(name, 'in')} ein. ${(() => { const n = Math.round(sim.z.bereich(1, 40)); return `${leute(n)} ${verbZahl(n, 'stirbt', 'sterben')}`; })()}, Millionen reden davon.`); else if (typ === 'erdrutsch') s(`Ein Erdrutsch verschüttet Dörfer ${ortMit(name, 'in')}: ${toteT(0.0008)}.`);
+  else if (typ === 'manna') { r.ernte = 1.7; r.hunger = 0; r.ew *= 1.03; r.stimmung = klemme(r.stimmung + 0.3); g(`Nahrung fällt vom Himmel ${ortMit(name, 'über')}.`); } else if (typ === 'funke') { r.stimmung = klemme(r.stimmung + 0.2); for (const v of sim.voelker) v.wissen *= 1.01; g(`${ortMit(name, 'Über')} steht ein Licht. Eine neue Schule des Denkens entsteht.`); }
+  else if (typ === 'tornado') s(`Ein Tornado zieht durch ${ortFall(name, 'akk')}: ${toteT(0.0006)}.`); else if (typ === 'waldbrand') { r.ernte = (r.ernte ?? 1) * 0.7; s(`${ortMit(name, 'In')} brennen die Wälder: ${toteT(0.0005)}.`); } else if (typ === 'erdfall') s(`${ortMit(name, 'In')} bricht der Boden ein: ${toteT(0.0001)}.`); else if (typ === 'saurier') s(`${ortMit(name, 'In')} laufen wieder Dinosaurier herum. ${(() => { const n = toteN(0.0004); return `${leute(n)} ${verbZahl(n, 'kommt', 'kommen')}`; })()} dabei ums Leben.`);
+  else if (typ === 'quelle') { r.ernte = 1.5; r.hunger = 0; g(`${ortMit(name, 'In')} entspringt eine neue Quelle. Die Felder ergrünen.`); } else if (typ === 'engel') { r.glaube = klemme(r.glaube + 0.25); g(`${ortMit(name, 'Über')} erscheint ein Engel. Millionen haben ihn gesehen.`); } else if (typ === 'jungbrunnen') { r.seuche = 0; r.ew *= 1.01; r.stimmung = klemme(r.stimmung + 0.2); g(`${ortMit(name, 'In')} werden die Alten wieder jung.`); } else if (typ === 'leben') { r.ernte = Math.max(r.ernte ?? 1, 1.15); r.stimmung = klemme(r.stimmung + 0.05); g(`${ortMit(name, 'Vor')} schwimmt etwas Kleines, das gestern noch nicht da war. Die Forscher streiten, wer es benennen darf.`); } else return null;
+  r.glaube = klemme(r.glaube + 0.14); sim.gottNah = 1; sim.zaehler[['manna', 'funke', 'quelle', 'engel', 'jungbrunnen', 'leben'].includes(typ) ? 'segen' : 'zorn']++; return r;
 }
 // Ereignisse, die die ganze Erde treffen
 export function weltweit(sim, typ) {

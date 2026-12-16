@@ -2,6 +2,11 @@
 import { klemme } from './zufall.js';
 import { denke, softmax, K_EIN, K_VERDECKT, K_AUS } from './gehirn.js';
 import { witzigerGedanke } from './humor.js';
+import { I, erfahre } from './persoenlichkeit.js';
+import { beziehungsGedanke } from './beziehungen.js';
+import { gedankeBeiPause } from './tagesablauf.js';
+import { PHAENOMEN_ERLEBT } from './phaenomene.js';
+import { WILLE_ERLEBT } from './willesprueche.js';
 
 export const ERINNERUNGEN = 5;
 const PRIVAT = /großgezogen|war mir nah/;     // Trauer um Nahestehende erzählt man nicht als eigene weiter
@@ -33,6 +38,7 @@ const ERLEBT = {
   beben: 'Die Erde bebte, und Häuser fielen.', erdrutsch: 'Ein ganzer Hang kam herunter.', seuche: 'Das Fieber ging um.', duerre: 'Es regnete lange nicht mehr.', eiszeit: 'Alles war unter Schnee begraben.', klimawandel: 'Die Sommer wurden immer heißer.',
   regen: 'Der Regen kam, als wir ihn brauchten.', manna: 'Nahrung fiel vom Himmel.', heilung: 'Ein Licht machte die Kranken gesund.', funke: 'Ein Lichtstrahl stand über uns, und alles war klar.', fruchtbarkeit: 'Es war das Jahr der vielen Kinder.', wandel: 'Nachts tanzten Farben am Himmel.',
 };
+Object.assign(ERLEBT, PHAENOMEN_ERLEBT, WILLE_ERLEBT);
 // Wer dabei war, vergisst es nicht. Segen stärkt den eigenen Glauben, Katastrophen machen Angst.
 export function erlebe(sim, typ, art, x, z, r) {
   const text = ERLEBT[typ];
@@ -41,7 +47,7 @@ export function erlebe(sim, typ, art, x, z, r) {
     if (w.volk < 0 || w.tot || !w.erinnerung) continue;
     const nah = r ? klemme(1.3 - Math.hypot(w.x - x, w.z - z) / (r * 3 + 4)) : 0.55;
     if (nah <= 0 || !sim.z.chance(0.35 + nah * 0.6)) continue;
-    merke(sim, w, text, 0.45 + nah * 0.5);
+    merke(sim, w, text, 0.45 + nah * 0.5); erfahre(w, art === 'segen' ? 'segen' : 'zorn', nah * 0.7);
     if (art === 'segen') { w.glaube = klemme(w.glaube + 0.16 * nah); w.angst *= 0.5; }
     else { w.angst = klemme(w.angst + 0.8 * nah); w.glaube = klemme(w.glaube + (w.glaube > 0.4 ? 0.07 : -0.05) * nah); }
   }
@@ -49,8 +55,8 @@ export function erlebe(sim, typ, art, x, z, r) {
 export function trauere(sim, tot) {
   for (const w of sim.wesen) {
     if (w.tot || !w.erinnerung || (w.mutter !== tot.id && w.freund !== tot.id)) continue;
-    merke(sim, w, w.mutter === tot.id ? `${tot.name} hat mich großgezogen und ist tot.` : `${tot.name} war mir nah und ist tot.`, 0.6);
-    if (w.freund === tot.id) w.freund = null;
+    merke(sim, w, w.mutter === tot.id ? `${tot.name} hat mich großgezogen und ist tot.` : `${tot.name} war mir nah und ist tot.`, w.mutter === tot.id ? 0.9 : 0.65);
+    if (w.freund === tot.id) w.freund = null; erfahre(w, 'verlust', 0.7);
   }
 }
 
@@ -74,19 +80,19 @@ export function begruende(w, ein, tat, p, zusatz) {
   let grund = 'gewohnheit', best = 0.035;
   for (const [name, felder] of GRUPPE) {
     probe.set(ein);
-    let leer = name !== 'ziel' || !w.char;
+    let leer = name !== 'ziel';
     if (felder.length) leer = true; for (const f of felder) { if (probe[f]) leer = false; probe[f] = 0; }
     if (leer) continue;
     denke(w.kultur, probe, v2, a2);
     for (let i = 0; i < K_AUS; i++) a2[i] += (name === 'stimme' ? 0 : zusatz.stimme[i]) + (name === 'hunger' || name === 'vorrat' ? 0 : zusatz.not[i]) + (name === 'ziel' ? 0 : zusatz.wesen[i]);
     softmax(a2, p2);
     const d = p[tat] - p2[tat];
-    if (d > best) { best = d; grund = name; }
+    if (d > best) { best = d; grund = name === 'ziel' && !w.char ? 'wesen' : name; }      // Wesensart, Beruf und Tageszeit
   }
   return grund;
 }
 const ANBETUNG = [
-  ['Himmel groß! Wir danken!', 'Große Stimme! Große Stimme!', 'Du machen Sonne. Du gut.'],
+  ['Himmel groß! Wir danken!', 'Große Stimme! Große Stimme!', 'Du machst die Sonne. Das ist gut!'],
   ['Wir preisen dich, Große Stimme!', 'Dir gehört unser Dank. Und mein Knie tut weh.', 'Wache über uns. Und über die Suppe.'],
   ['Wir denken an dich. Denkst du auch an uns?', 'Danke, dass es uns gibt!', 'Bleib bei uns. Wir haben Kuchen.'],
   ['Wir ehren den, der uns gerufen hat.', 'Aus siebzig Zellen wurden wir. Danke.', 'Hörst du uns singen?'],
@@ -102,6 +108,8 @@ export function gedanke(sim, w) {
   if (w.erzaehltBis > sim.takt) return `„${w.erzaehlt}“`;
   if (w.betet) return ANBETUNG[(v.stufe || 0) < 1 ? 0 : v.stufe < 4 ? 1 : v.stufe < 6 ? 2 : 3][(w.id + (sim.takt >> 6)) % 3];
   if (w.krank) return ['Mir ist heiß. Ich bin krank.', 'Hatschi. Das war ich nicht.', 'Ich sterbe! Oder es ist ein Schnupfen.'][w.id % 3];
+  if (!w.drin && !(w.ich?.[I.TUT] === 1)) { const b = beziehungsGedanke(sim, w); if (b) return b; }
+  if (w.ich?.[I.TUT]) return gedankeBeiPause(sim, w);
   if (w.tat < 0) return '';
   if (w.char?.ziel && w.grund === 'ziel') return `${w.char.ziel.text}! ${TAT[w.tat]}`;
   const g = {

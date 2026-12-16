@@ -35,7 +35,7 @@ export function baueKoerper(sim, w, v, gut, tritt) {
   if (m >= (g.wach ? Math.floor(strom) : 3)) return 0.02;
   v.koerper = (v.koerper || 0) + 0.2 * gut; if (v.koerper < 1) return 0.4; v.koerper = 0;
   const k = neuesWesen(sim, w.x, w.z, w, w), k6 = new Float32Array(6); let n = 0; for (const o of sim.wesen) if (o.volk === v.id && o.koennen && o.linie !== 1 && o.alter > 200) { n++; for (let i = 0; i < 6; i++) k6[i] += o.koennen[i]; }
-  tritt(sim, k, v, w, w); k.linie = 1; k.maxAlter = 2600; k.e = 1; k.alter = 130; k.form = 6; k.mutter = null; k.koennen = k6.map((x) => x / (n || 1)); sim.geboren.push(k); return 0.6;
+  k.linie = 1; tritt(sim, k, v, w, w); k.maxAlter = 2600; k.e = 1; k.alter = 130; k.form = 6; k.mutter = null; k.koennen = k6.map((x) => x / (n || 1)); sim.geboren.push(k); return 0.6;
 }
 // Wer Rat holt und damit besser fährt, verlässt sich öfter darauf. Glaube bremst.
 export function bund(w, lohn, v) {

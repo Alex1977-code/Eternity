@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { R, U, ERDMATRIX, ERDMATRIX_INV, INSELRICHTUNG } from '../welt/gemeinsam.js';
 import { REGIONEN, reichBei, imKrieg, nachbarn } from '../sim/weltreiche.js';
 import { staat } from '../sim/politik.js';
+import { reichNom, reichDat } from '../sim/grammatik.js';
 
 const neu = (t, k, text) => { const e = document.createElement(t); if (k) e.className = k; if (text !== undefined) e.textContent = text; return e; };
 export const leute = (mio) => (mio >= 1000 ? `${(mio / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} Mrd.` : mio >= 1 ? `${mio.toLocaleString('de-DE', { maximumFractionDigits: mio < 10 ? 1 : 0 })} Mio.` : Math.round(mio * 1e6).toLocaleString('de-DE'));
@@ -29,7 +30,7 @@ export class Weltbild {
 }
 export function regionKarte(sim, i) {
   const d = sim.erde.regionen[i], r = REGIONEN[i]; if (!d) return { titel: r.name, unter: 'unbewohnt', zeilen: [], text: 'Hier lebt noch niemand.' };
-  const re = reichBei(sim, i), f = sim.erde.reiche.filter((q) => re.krieg[q.id]).map((q) => q.name), nb = nachbarn(i, sim.erde.stufe).map((k) => reichBei(sim, k)).filter((q) => q && q !== re);
+  const re = reichBei(sim, i), f = sim.erde.reiche.filter((q) => re.krieg[q.id]).map((q) => reichNom(q)), nb = nachbarn(i, sim.erde.stufe).map((k) => reichBei(sim, k)).filter((q) => q && q !== re);
   const freund = [...new Set(nb)].sort((a, b) => re.beziehung[b.id] - re.beziehung[a.id]), zu = d.druck > 1 ? 'Das Land ist überfüllt, die Menschen hungern und wollen weg.' : d.druck > 0.85 ? 'Es wird eng, der Streit um Land nimmt zu.' : d.druck < 0.35 ? 'Hier ist noch viel Platz.' : '';
-  return { titel: r.name, unter: `gehört zu ${re.name}`, text: `${staat(re).name}. ${leute(d.ew)} Menschen. ${zu} ${f.length ? `Krieg gegen ${f.join(' und ')}.` : freund.length ? `Bester Nachbar: ${freund[0].name}.` : ''}${d.hunger > 0.2 ? ' Die Ernte reicht nicht, Menschen hungern.' : ''}${d.seuche ? ' Eine Seuche geht um.' : ''}`, zeilen: [['Ernährung', Math.min(1, d.satt ?? 0.9), (d.satt ?? 1) < 0.8 ? 'var(--zorn)' : '#c8b45a'], ['Auslastung', Math.min(1, d.druck || 0), d.druck > 0.85 ? 'var(--zorn)' : '#d9c9a3'], ['Stimmung', d.stimmung, 'var(--segen)'], ['Glaube an dich', d.glaube, 'var(--gold)'], ['Rückhalt', re.halt ?? 0.6, 'var(--text)'], ['Ungleichheit', re.ungleich ?? 0.3, '#c99a7a']] };
+  return { titel: r.name, unter: `gehört zu ${reichDat(re)}`, text: `${staat(re).name}. ${leute(d.ew)} Menschen. ${zu} ${f.length ? `Krieg gegen ${f.join(' und ')}.` : freund.length ? `Bester Nachbar: ${reichNom(freund[0])}.` : ''}${d.hunger > 0.2 ? ' Die Ernte reicht nicht, Menschen hungern.' : ''}${d.seuche ? ' Eine Seuche geht um.' : ''}`, zeilen: [['Ernährung', Math.min(1, d.satt ?? 0.9), (d.satt ?? 1) < 0.8 ? 'var(--zorn)' : '#c8b45a'], ['Auslastung', Math.min(1, d.druck || 0), d.druck > 0.85 ? 'var(--zorn)' : '#d9c9a3'], ['Stimmung', d.stimmung, 'var(--segen)'], ['Glaube an dich', d.glaube, 'var(--gold)'], ['Rückhalt', re.halt ?? 0.6, 'var(--text)'], ['Ungleichheit', re.ungleich ?? 0.3, '#c99a7a']] };
 }

@@ -1,10 +1,13 @@
 // Alles, was geschieht: Blitze, Lava, Wellen, Regen, Meteoriten, Licht.
+import { pegel } from './umland.js';
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { R, U, RAUSCHEN, kruemmung } from './gemeinsam.js';
 import { VULKAN } from '../sim/welt.js';
 import { Gewalten } from './gewalten.js';
+import { Zeichen } from './zeichen.js';
 import { wellenfront, druckfront, ANFLUG, WELLE_DAUER } from '../sim/ereignisse.js';
+import { MITTEL, fahrtOrt } from '../sim/fahrten.js';
 
 const z = (a, b) => a + Math.random() * (b - a);
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -27,7 +30,7 @@ class Teilchen {
           vF.a *= smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.45, 1.0, k));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_PointSize = min(aD.z * (${additiv ? '1.0' : '0.6 + 2.0 * k'}) * uPx / max(-mv.z, 0.1), 700.0); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uTag; varying vec4 vF; varying float vS; ${RAUSCHEN} void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0; ${additiv ? 'float a = pow(max(1.0 - d, 0.0), 1.8); a *= smoothstep(0.15, 0.6, n2(q * 5.0 + vS) + (1.0 - d) * 0.6);' : 'float w = f2(q * 3.2 + vS), a = smoothstep(1.0, 0.2, d + (w - 0.45) * 1.5); float hoch = f2(q * 3.2 + vS + vec2(0.16, -0.22)) - w; vec3 licht = vec3(0.86 + hoch * 2.2 - q.y * 0.55);'}
+      fragmentShader: `uniform float uTag; varying vec4 vF; varying float vS; ${RAUSCHEN} void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0; ${additiv ? 'float a = pow(max(1.0 - d, 0.0), 1.8); a *= smoothstep(0.15, 0.6, n2(q * 5.0 + vS) + (1.0 - d) * 0.6);' : 'float w = f2(q * 3.2 + vS), a = smoothstep(1.0, 0.2, d + (w - 0.45) * 1.5) * smoothstep(1.0, 0.8, d); float hoch = f2(q * 3.2 + vS + vec2(0.16, -0.22)) - w; vec3 licht = vec3(0.86 + hoch * 2.2 - q.y * 0.55);'}
           gl_FragColor = vec4(vF.rgb${additiv ? '' : ' * uTag * licht'}, vF.a * a); if (gl_FragColor.a < 0.004) discard;
           #include <colorspace_fragment>
         }`,
@@ -44,13 +47,17 @@ class Teilchen {
   schicke() { if (!this.neu) return; this.neu = false; for (const k in this.a) this.a[k].needsUpdate = true; }
 }
 
+// Blitze und Wackeln dämpfen: folgt der Einstellung „Weniger Bewegung“ des Geräts, ein Schalter darf SANFT.an überschreiben
+const ruhig = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+export const SANFT = { an: !!ruhig?.matches }; ruhig?.addEventListener?.('change', (e) => { SANFT.an = e.matches; });
+export const HELLSTENS = 0.2;      // so weit blendet das ganze Bild bei einem Einschlag höchstens ins Weiße
 export class Effekte {
   constructor(szene, sim, ton) {
-    this.szene = szene; this.ton = ton; this.beben = 0; this.blitzLicht = 0; this.kurz = [];
+    this.szene = szene; this.ton = ton; this.beben = 0; this.blitzLicht = 0; this.blitzSicht = 0; this.kurz = [];
     this.glut = new Teilchen(szene, 16000, true); this.rauch = new Teilchen(szene, 9000, false); this.brocken = []; this.auge = new THREE.Vector3(0, 999, 0); this.nachglut = 0; this.blende = 0;
     this.licht = new THREE.PointLight(0xff6a20, 0, 90, 1.4); this.licht.position.set(VULKAN.x, 24, VULKAN.z); szene.add(this.licht);
     this.blitzQuelle = new THREE.PointLight(0xbfd0ff, 0, 200, 1); szene.add(this.blitzQuelle);
-    this._niederschlag(); this._wolken(); this.gewalten = new Gewalten(szene, this);
+    this._niederschlag(); this._wolken(); this.gewalten = new Gewalten(szene, this); this.zeichen = new Zeichen(szene); this.tempo = 1;
     // Der Meteorit: ein glühender Berg in einer Hülle aus Plasma
     const u = { uZeit: U.uZeit, uK: { value: 0 } };
     const kugelV = 'varying vec3 vP, vN, vB; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.0); vB = normalize(-m.xyz); gl_Position = projectionMatrix * m; }';
@@ -65,7 +72,7 @@ export class Effekte {
   }
   setze(sim) {
     this.sim = sim; U.uWelle.value.w = 0; U.uLava.value = 0; this.stein.visible = this.huelle.visible = false; U.uDruck.value.w = 0; U.uBrand.value.w = 0; U.uDunkel.value = sim.dunkel || 0; this.brocken = []; this.nachglut = 0; this.blende = 0;
-    U.uEis.value = sim.eis; U.uWarm.value = sim.erwaermung; U.uMeer.value = sim.welt.meer; U.uAusbreitung.value = sim.ausbreitung; U.uNass.value = 0;
+    U.uEis.value = sim.eis; U.uWarm.value = sim.erwaermung; U.uMeer.value = pegel(sim); U.uAusbreitung.value = sim.ausbreitung; U.uNass.value = 0;
   }
 
   _niederschlag() {
@@ -103,10 +110,16 @@ export class Effekte {
   staub(x, y, zz, n, farbe, weite, groesse, leben, alpha = 0.5) {
     for (let i = 0; i < n; i++) { const a = z(0, 6.3), s = Math.random() * weite; this.rauch.wirf(x + Math.cos(a) * s * 0.4, y + z(0, 0.6), zz + Math.sin(a) * s * 0.4, Math.cos(a) * s, z(0.4, 1.8), Math.sin(a) * s, farbe, alpha * z(0.5, 1), groesse * z(0.6, 1.3), leben * z(0.6, 1)); }
   }
+  // Für den Vorwärmer: alles Kurzlebige einmal bauen, ohne dass man es sieht, hört oder eine Spur davon bleibt. Ein Blitz dauert keine halbe Sekunde, da darf sein Shader nicht erst entstehen
+  proben() {
+    const l = [], nichts = { value: () => {} }, brand = U.uBrand.value.clone(), P = Object.create(this, { zeige: { value: (o) => { l.push(o); } }, ton: { value: new Proxy({}, { get: () => () => {} }) }, ausbruch: nichts, staub: nichts, rauch: { value: { wirf() {} } }, brocken: { value: [] }, blitzQuelle: { value: { position: new THREE.Vector3() } } });
+    P.blitz(0, 0); P.ring(0, 0, 0xffffff, 1, 1); P.einschlag({ x: 0, z: 0 }); P.start({ x: 0, y: 0, z: 0 }); Object.create(this.gewalten.wille, { fx: { value: P } }).strahl(0, 0, [1, 1, 1], 1, 1); U.uBrand.value.copy(brand); return l;
+  }
   zeige(objekt, dauer, fn) { this.szene.add(objekt); this.kurz.push({ objekt, dauer, t: 0, fn }); }
 
   blitz(x, zz) {
-    const y0 = this.boden(x, zz), teile = [];
+    // Im Zeitraffer fallen viele Blitze je Sekunde. Grell wird höchstens alle halbe Sekunde einer, die übrigen sind nur ein dünner Strahl
+    const jetzt = U.uZeit.value, grell = !(jetzt - (this.grellAb ?? -9) < 0.55 && jetzt >= this.grellAb); if (grell) this.grellAb = jetzt; const y0 = this.boden(x, zz), teile = [];
     const ast = (von, bis, r, tiefe) => {
       const n = 11; let p = von.clone();
       for (let i = 1; i <= n; i++) {
@@ -118,8 +131,9 @@ export class Effekte {
       }
     };
     ast(new THREE.Vector3(x + z(-9, 9), y0 + 46, zz + z(-9, 9)), new THREE.Vector3(x, y0, zz), 0.2, 1);
-    const g = mergeGeometries(teile), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5.6, 7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.zeige(m, 0.42, (k) => { m.material.opacity = (k < 0.6 ? 1 : (1 - k) / 0.4) * (Math.random() < 0.8 ? 1 : 0.55); });
+    const g = mergeGeometries(teile), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: grell ? new THREE.Color(5, 5.6, 7) : new THREE.Color(0.5, 0.58, 0.75), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.zeige(m, 0.42, (k) => { m.material.opacity = k < 0.5 ? 1 : (1 - k) / 0.5; });      // einmal auf, weich aus, kein Flackern
+    if (!grell) { this.ausbruch(x, y0 + 0.2, zz, 10, [1, 0.6, 0.3], 5, 0.2, 0.6, 14); return; }
     this.blitzLicht = 1; this.blitzQuelle.position.set(x, y0 + 9, zz); this.beben = Math.max(this.beben, 0.18);
     this.ausbruch(x, y0 + 0.2, zz, 60, [1, 0.8, 0.5], 9, 0.35, 0.9, 14); this.staub(x, y0, zz, 14, [0.16, 0.15, 0.14], 3, 2.4, 3, 0.6);
     this.ton.donner(0.8);
@@ -129,15 +143,8 @@ export class Effekte {
     m.position.set(x, this.boden(x, zz) + 0.7, zz); m.renderOrder = 8;
     this.zeige(m, dauer, (k) => { m.scale.setScalar(0.5 + weite * Math.pow(k, 0.6)); m.material.opacity = (1 - k) * 0.55; });
   }
-  saeule(x, zz, farbe, radius, dauer) {
-    const g = new THREE.CylinderGeometry(radius * 0.55, radius, 90, 40, 1, true).translate(0, 45, 0);
-    const u = { uK: { value: 0 }, uF: { value: new THREE.Color(farbe) } };
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: 'varying vec3 vP; varying float vR; void main(){ vP = position; vec4 m = modelViewMatrix * vec4(position, 1.0); vR = abs(dot(normalize(normalMatrix * normal), normalize(-m.xyz))); gl_Position = projectionMatrix * m; }',
-      fragmentShader: 'uniform float uK; uniform vec3 uF; varying vec3 vP; varying float vR; void main(){ float a = smoothstep(0.0, 0.12, uK) * (1.0 - smoothstep(0.65, 1.0, uK)); gl_FragColor = vec4(uF * a * vR * (0.30 + 0.45 * exp(-vP.y * 0.06)), 1.0); }' }));
-    m.position.set(x, this.boden(x, zz) - 0.5, zz); m.renderOrder = 8;
-    this.zeige(m, dauer, (k) => { u.uK.value = k; });
-  }
+  // Lichtstrahl der Segen: derselbe weiche Strahl mit treibendem Staub wie beim göttlichen Willen
+  saeule(x, zz, farbe, radius, dauer) { const f = this.saeulenF ||= new THREE.Color(); f.set(farbe); this.gewalten.wille.strahl(x, zz, [f.r * 1.15, f.g * 1.15, f.b * 1.15], radius * 0.62, dauer); }
   stimme(x, zz, ton) {
     U.uStimme.value.set(x, zz, 0, 1); U.uStimmeFarbe.value.set(ton === 'drohung' ? '#ff4a26' : '#ffd08a');
     this.ton.stimme(ton);
@@ -150,17 +157,17 @@ export class Effekte {
   fernschlag(n, typ) {
     const gut = ['manna', 'funke', 'quelle', 'engel', 'jungbrunnen'].includes(typ), gross = typ === 'meteor' ? 1 : 0.4, farbe = gut ? 0xffe0a0 : typ === 'seuche' ? 0x9fbf3a : 0xff7a3a, ort = n.clone().multiplyScalar(R + 12); ort.y -= R; const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
     for (const [geo, w] of [[new THREE.RingGeometry(0.86, 1, 96), 1], [new THREE.CircleGeometry(1, 64), 0.42]]) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(farbe).multiplyScalar(w < 1 ? 5 : 2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.position.copy(ort); m.quaternion.copy(q); m.renderOrder = 9; this.zeige(m, w < 1 ? 2.2 : 4, (k) => { m.scale.setScalar((60 + 900 * Math.pow(k, 0.55)) * gross * w); m.material.opacity = (1 - k) * (w < 1 ? 1 : 0.8); }); }
-    if (typ === 'meteor') { this.ton.einschlag(); this.blende = 0.5; } else if (gut) this.ton.akkord(); else this.ton.donner(0.9);
+    if (typ === 'meteor') { this.ton.einschlag(); this.blende = 0.25; } else if (gut) this.ton.akkord(); else this.ton.donner(0.9);
   }
   // ---------- Der große Einschlag ----------
   einschlag(s) {
     const { x, z: q } = s, y = this.boden(x, q), g = this.sim.welt;
-    this.ton.einschlag(); this.blende = 1; this.beben = 4.5; this.blitzLicht = 2.2; this.blitzQuelle.position.set(x, y + 26, q); this.nachglut = 1; this.ort = { x, z: q, y };
+    this.ton.einschlag(); this.blende = HELLSTENS; this.beben = 4.5; this.blitzLicht = 0.75; this.blitzQuelle.position.set(x, y + 26, q); this.nachglut = 1; this.ort = { x, z: q, y };
     U.uBrand.value.set(x, q, 46, 1); this.verwuesten = { x, z: q };
     // Feuerball
     const u = { uK: { value: 0 }, uZeit: U.uZeit }, kugel = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 24), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: `uniform float uK, uZeit; varying vec3 vP, vN, vB; varying float vH; ${RAUSCHEN} void main(){ vP = position; float w = f3(position * 2.1 + vec3(0.0, -uZeit * 0.5, 0.0)); vH = w; vec3 p = position * (0.72 + w * 0.62); p.y = p.y * (1.0 + uK * 0.35); vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(p, 1.0); vB = normalize(-m.xyz); gl_Position = projectionMatrix * m; }`,
-      fragmentShader: `uniform float uK, uZeit; varying vec3 vP, vN, vB; varying float vH; ${RAUSCHEN} void main(){ float f = f3(vP * 4.2 + vec3(0.0, -uZeit * 0.9, 0.0)) * 0.6 + vH * 0.5, heiss = clamp(1.25 - uK * 2.3 + (f - 0.5) * 2.6, 0.0, 1.0); vec3 c = mix(vec3(0.045, 0.034, 0.030), mix(vec3(1.5, 0.20, 0.02), vec3(5.2, 2.5, 0.75), pow(heiss, 3.0)), smoothstep(0.10, 0.62, heiss)) * (0.55 + 0.9 * f); float r = abs(dot(vN, vB)); gl_FragColor = vec4(c, smoothstep(0.0, 0.5, r) * (1.0 - smoothstep(0.22, 0.52, uK))); }` }));
+      fragmentShader: `uniform float uK, uZeit; varying vec3 vP, vN, vB; varying float vH; ${RAUSCHEN} void main(){ float f = f3(vP * 4.2 + vec3(0.0, -uZeit * 0.9, 0.0)) * 0.6 + vH * 0.5, heiss = clamp(1.25 - uK * 2.3 + (f - 0.5) * 2.6, 0.0, 1.0); vec3 c = mix(vec3(0.045, 0.034, 0.030), mix(vec3(1.5, 0.20, 0.02), vec3(3.4, 1.55, 0.42), pow(heiss, 3.0)), smoothstep(0.10, 0.62, heiss)) * (0.55 + 0.9 * f); float r = abs(dot(vN, vB)); gl_FragColor = vec4(c, smoothstep(0.0, 0.5, r) * (1.0 - smoothstep(0.22, 0.52, uK))); }` }));
     kugel.position.set(x, y, q); kugel.renderOrder = 7; this.zeige(kugel, 6.5, (k) => { u.uK.value = k; kugel.scale.setScalar(3 + 27 * (1 - Math.exp(-k * 7))); kugel.position.y = y + k * k * 34; });
     // Kondensationsglocke der Druckwelle
     const g2 = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32, 0, 6.2832, 0, 1.571), new THREE.ShaderMaterial({ uniforms: { uA: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN, vB; void main(){ vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.0); vB = normalize(-m.xyz); gl_Position = projectionMatrix * m; }', fragmentShader: 'uniform float uA; varying vec3 vN, vB; void main(){ float r = pow(1.0 - abs(dot(vN, vB)), 3.0); gl_FragColor = vec4(vec3(1.0, 0.97, 0.92), r * uA * 0.75); }' }));
@@ -182,7 +189,7 @@ export class Effekte {
     } else d.w = Math.max(0, d.w - dt * 2);
     if (!o || this.nachglut <= 0) { U.uBrand.value.w = 0; this.feuerLicht.intensity = 0; return; }
     this.nachglut = Math.max(0, this.nachglut - dt / 75); const n = this.nachglut; U.uBrand.value.w = Math.min(1, n * 1.6);
-    this.feuerLicht.position.set(o.x, o.y + 9 + Math.random(), o.z); this.feuerLicht.intensity = (n > 0.93 ? 5200 * (n - 0.93) / 0.07 : 0) + 380 * n * (0.85 + 0.15 * Math.sin(U.uZeit.value * 11));
+    this.feuerLicht.position.set(o.x, o.y + 9 + Math.random(), o.z); this.feuerLicht.intensity = (n > 0.93 ? 900 * (n - 0.93) / 0.07 : 0) + 380 * n * (0.85 + 0.15 * Math.sin(U.uZeit.value * 11));
     // Pilzwolke: erst der Stiel, darüber quillt der Hut
     if (n > 0.8) { const st = (1 - n) / 0.2; for (let i = 0; i < Math.ceil(dt * 230 * (1 - st)); i++) { const a = z(0, 6.3), r = z(0, 5); this.rauch.wirf(o.x + Math.cos(a) * r, o.y + z(0, 8), o.z + Math.sin(a) * r, z(-1.5, 1.5), z(13, 21), z(-1.5, 1.5), st < 0.22 ? [0.55, 0.26, 0.11] : [0.21, 0.165, 0.14], 0.85, z(6, 11), z(12, 20), 0.22); const b = z(0, 6.3), w = z(5, 16); this.rauch.wirf(o.x + Math.cos(b) * 4, o.y + 44 + st * 22 + z(-4, 6), o.z + Math.sin(b) * 4, Math.cos(b) * w, z(-1, 5), Math.sin(b) * w, st < 0.3 ? [0.50, 0.27, 0.15] : [0.25, 0.20, 0.17], 0.8, z(9, 17), z(14, 24), 0.42); } }
     // einzelne Brände auf der Insel
@@ -207,10 +214,11 @@ export class Effekte {
     const y = this.boden(s.x, s.z);
     switch (s.typ) {
       case 'blitz': this.blitz(s.x, s.z); break;
+      case 'beziehung': if (this.tempo < 4) this.zeichen.neu(s, this.auge, y); break;      // Herz und Wölkchen, alles andere bleibt still
       case 'stimme': this.stimme(s.x, s.z, s.ton); break;
       case 'meteor': this.ton.anflug(); break;
       case 'posse': { const d = Math.hypot(this.auge.x - s.x, this.auge.z - s.z, this.auge.y - y); if (d < 30) this.ton.posse(s.art, 1 - d / 34); break; }
-      case 'andacht': this.ton.glocke(); break;
+      case 'andacht': if (!this.ton.chorDa) this.ton.glocke(); break;
       case 'beschuss': this.ausbruch(s.x, y + 0.4, s.z, 190, [1, 0.55, 0.18], 13, 0.8, 1.3, 14, 1.2); this.staub(s.x, y, s.z, 26, [0.22, 0.18, 0.15], 6, 4, 6, 0.75); this.ring(s.x, s.z, 0xffc080, 8, 0.6); this.beben = Math.max(this.beben, 0.7 * Math.exp(-Math.hypot(this.auge.x - s.x, this.auge.y - y, this.auge.z - s.z) / 60)); this.blitzLicht = Math.max(this.blitzLicht, 0.5); this.blitzQuelle.position.set(s.x, y + 5, s.z); this.ton.donner(1.1 * Math.exp(-Math.hypot(this.auge.x - s.x, this.auge.z - s.z) / 80)); break;
       case 'opferannahme': this.saeule(s.x, s.z, 0xffdf9a, 3.4, 4.5); this.ring(s.x, s.z, 0xffdf9a, 9, 2); for (let i = 0; i < 240; i++) { const a = z(0, 6.3), r = z(0, 3); this.glut.wirf(s.x + Math.cos(a) * r, y + z(0, 0.6), s.z + Math.sin(a) * r, z(-.3, .3), z(1.5, 7), z(-.3, .3), [1, 0.82, 0.42], 0.9, z(0.15, 0.4), z(1.5, 4), -0.4); } this.ton.akkord(); break;
       case 'aufstand': for (let i = 0; i < 26; i++) { const a = z(0, 6.3), r = z(1, 9); this.staub(s.x + Math.cos(a) * r, this.boden(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r), s.z + Math.sin(a) * r, 2, [0.2, 0.17, 0.15], 1.5, 1.6, 4, 0.5); } this.ausbruch(s.x, y + 1, s.z, 90, [1, 0.5, 0.15], 6, 0.6, 1.6, 6); this.ton.menge('furcht', 1); break;
@@ -243,7 +251,7 @@ export class Effekte {
     const px = hoehePx / (2 * Math.tan(kamera.fov * Math.PI / 360));
     this.glut.u.uPx.value = this.rauch.u.uPx.value = px; this.rauch.u.uTag.value = (0.10 + 0.90 * tag) * (1 - 0.72 * U.uDunkel.value); this.regenU.uTag.value = tag;
     const sanft = (u, ziel, k = 2) => { u.value += (ziel - u.value) * Math.min(1, dt * k); };
-    sanft(U.uMeer, sim.welt.meer, 5); sanft(U.uEis, sim.eis, 1); sanft(U.uWarm, sim.erwaermung, 1); sanft(U.uNass, sim.nass, 1.5); sanft(U.uAusbreitung, sim.ausbreitung, 0.8);
+    sanft(U.uMeer, pegel(sim), 5); sanft(U.uEis, sim.eis, 1); sanft(U.uWarm, sim.erwaermung, 1); sanft(U.uNass, sim.nass, 1.5); sanft(U.uAusbreitung, sim.ausbreitung, 0.8);
     sanft(erde.himmelU.uWandel, wie('wandel') ? 1 : 0, 0.8);
 
     // Regen, Schnee, Wolken
@@ -267,15 +275,15 @@ export class Effekte {
     this.licht.intensity = U.uLava.value * (900 + Math.sin(zeit * 13) * 130);
 
     // Meteorit im Anflug
-    const me = wie('meteor');
-    this.stein.visible = this.huelle.visible = false;
-    if (me && me.rest > me.dauer - ANFLUG) {
-      const k = Math.min(1, (me.dauer - me.rest + (this.anteil || 0)) / ANFLUG), w = k * k, y = this.boden(me.x, me.z), von = this.von ||= new THREE.Vector3(430, 205, -315), x = me.x + von.x * (1 - w), q = me.z + von.z * (1 - w), h = y + von.y * (1 - w), ri = von.clone().normalize();
-      this.stein.visible = this.huelle.visible = true; this.stein.position.set(x, h, q); this.stein.rotation.set(zeit * 1.3, zeit * 0.9, 0); this.huelle.position.set(x, h, q); this.huelle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ri); this.huelle.scale.setScalar(5.4 + w * 1.2 + Math.random() * 0.25);
+    const alleMe = sim.effekte.filter((e) => e.typ === 'meteor'), me = alleMe.findLast((e) => e.rest <= e.dauer - ANFLUG) || alleMe[0], flug = alleMe.filter((e) => e.rest > e.dauer - ANFLUG); this.steine ||= [[this.stein, this.huelle]];
+    for (const [a, b] of this.steine) a.visible = b.visible = false;
+    flug.slice(0, 4).forEach((me, nr) => {
+      if (!this.steine[nr]) { const p = [this.stein.clone(), this.huelle.clone()]; this.steine.push(p); this.szene.add(...p); } const [stein, huelle] = this.steine[nr], k = Math.min(1, (me.dauer - me.rest + (this.anteil || 0)) / ANFLUG), w = k * k, y = this.boden(me.x, me.z), von = this.von ||= new THREE.Vector3(430, 205, -315), x = me.x + von.x * (1 - w), q = me.z + von.z * (1 - w), h = y + von.y * (1 - w), ri = von.clone().normalize();
+      stein.visible = huelle.visible = true; stein.position.set(x, h, q); stein.rotation.set(zeit * 1.3 + nr, zeit * 0.9, 0); huelle.position.set(x, h, q); huelle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ri); huelle.scale.setScalar(5.4 + w * 1.2 + Math.random() * 0.25);
       this.feuerLicht.position.set(x, h, q); this.feuerLicht.intensity = 2600 * w + 300; this.beben = Math.max(this.beben, w * 0.7);
       for (let i = 0; i < Math.ceil(dt * 900); i++) { const t = z(0, 30), a = new THREE.Vector3().randomDirection().multiplyScalar(z(0, 3.4)); this.glut.wirf(x + ri.x * t + a.x, h + ri.y * t + a.y, q + ri.z * t + a.z, a.x * 1.6, a.y * 1.6 + 2, a.z * 1.6, [1, z(0.35, 0.8), z(0.08, 0.4)], 1, z(1.5, 5), z(0.5, 1.8)); }
       for (let i = 0; i < Math.ceil(dt * 170); i++) { const t = z(8, 40); this.rauch.wirf(x + ri.x * t, h + ri.y * t, q + ri.z * t, z(-2, 2), z(0, 2), z(-2, 2), [0.24, 0.20, 0.18], 0.65, z(5, 10), z(7, 13), 0.5); }
-    }
+    });
     this.nachbeben(dt, me); this.brockenFliegen(dt); this.blende = Math.max(0, this.blende - dt * 1.5);
     sanft(U.uDunkel, sim.dunkel || 0, 0.5);
 
@@ -295,8 +303,7 @@ export class Effekte {
       this.beben = Math.max(this.beben, 0.3);
     }
     // Segen, der länger dauert
-    const ma = wie('manna');
-    if (ma) for (let i = 0; i < Math.ceil(dt * 110); i++) { const a = z(0, 6.3), d = ma.r * Math.sqrt(Math.random()); this.glut.wirf(ma.x + Math.cos(a) * d, this.boden(ma.x, ma.z) + 20, ma.z + Math.sin(a) * d, 0, -7, 0, [1, 0.8, 0.4], 0.9, 0.5, 2.8); }
+    for (const ma of sim.effekte) if (ma.typ === 'manna') for (let i = 0; i < Math.ceil(dt * 110); i++) { const a = z(0, 6.3), d = ma.r * Math.sqrt(Math.random()); this.glut.wirf(ma.x + Math.cos(a) * d, this.boden(ma.x, ma.z) + 20, ma.z + Math.sin(a) * d, 0, -7, 0, [1, 0.8, 0.4], 0.9, 0.5, 2.8); }
     const fr = wie('fruchtbarkeit'), wa = wie('wandel');
     if (fr || wa) for (let i = 0; i < Math.ceil(dt * 70); i++) { const x = z(-62, 62), q = z(-62, 62); this.glut.wirf(x, this.boden(x, q) + 0.3, q, z(-.4, .4), z(0.6, 1.8), z(-.4, .4), fr && (!wa || i % 2) ? [1, 0.55, 0.68] : [0.6, 0.45, 1], 0.75, 0.4, z(2, 4.5)); }
 
@@ -316,16 +323,20 @@ export class Effekte {
       else this.rauch.wirf(r.x + z(0, .5), r.y, r.z - 0.6, z(0.8, 1.8), z(1.2, 2.2), z(-.3, .3), [0.17, 0.16, 0.16], 0.5, 1.3, z(5, 8), 0.25);
     }
     // Raketenstarts
-    if (this.rampen?.length && Math.random() < dt * 0.05) { const r = this.rampen[Math.floor(Math.random() * this.rampen.length)]; this.start(r); }
+    if (this.rampen?.length && Math.random() < dt * 0.05) { const r = this.rampen[Math.floor(Math.random() * this.rampen.length)]; if (this.startFrei(r)) this.start(r); }
     if (this.fest > 0) { this.fest -= dt; if (Math.random() < dt * 2.4) { const v = sim.voelker[Math.floor(Math.random() * sim.voelker.length)]; if (v) this.feuerwerk(v.x, this.boden(v.x, v.z), v.z, 2); } }
 
     const st = U.uStimme.value; if (st.w > 0) { st.z += dt * 34; st.w = Math.max(0, 1 - st.z / 130); }
-    this.blitzLicht = Math.max(0, this.blitzLicht - dt * 3.2); U.uBlitzL.value = Math.min(0.45, this.blitzLicht * this.blitzLicht * 0.45); this.blitzQuelle.intensity = this.blitzLicht * 1500;
-    this.beben = Math.max(0, this.beben - dt * 0.9);
-    for (const k of this.kurz) { k.t += dt; const q = Math.min(1, k.t / k.dauer); k.fn(q); if (q >= 1) { this.szene.remove(k.objekt); k.objekt.geometry.dispose(); k.objekt.material.dispose(); } }
+    // Schonung der Augen: Das ganze Bild wird nie öfter als zweimal je Sekunde heller, egal wie viele Blitze und Schläge zusammenkommen
+    this.blitzLicht = Math.max(0, this.blitzLicht - dt * 3.2); this.blitzSeit = (this.blitzSeit ?? 9) + dt; const hell = Math.min(1, this.blitzLicht); if (hell > this.blitzSicht + 0.04) { if (this.blitzSeit > 0.5) { this.blitzSicht = hell; this.blitzSeit = 0; } else this.blitzSicht = Math.max(0, this.blitzSicht - dt * 1.2); } else this.blitzSicht = hell;
+    U.uBlitzL.value = Math.min(0.32, this.blitzSicht * this.blitzSicht * 0.34); this.blitzQuelle.intensity = this.blitzSicht * 1100;
+    this.beben = Math.max(0, this.beben - dt * 0.9); if (SANFT.an) { this.beben = Math.min(this.beben, 0.12); U.uBlitzL.value *= 0.35; this.blitzQuelle.intensity *= 0.35; this.blitzSicht *= 0.8; this.blende = Math.min(this.blende, 0.06); }
+    for (const k of this.kurz) { k.t += dt; const q = Math.min(1, k.t / k.dauer); k.fn(q); if (q >= 1) { this.szene.remove(k.objekt); k.objekt.geometry.dispose(); const m = k.objekt.material, s = m.fragmentShader || m.type; if ((this.vorrat ||= new Map()).has(s)) m.dispose(); else this.vorrat.set(s, m); } }      // je Art einen Stoff behalten, sonst wirft Three.js den Shader weg und übersetzt ihn beim nächsten Blitz neu
     this.kurz = this.kurz.filter((k) => k.t < k.dauer);
-    this.glut.schicke(); this.rauch.schicke();
+    this.glut.schicke(); this.rauch.schicke(); this.zeichen.bild(dt, kamera);
   }
+  // Gestartet wird nur, wenn in den nächsten elf Sekunden niemand über die Rampe fliegt
+  startFrei(r) { const s = this.sim, o = {}; for (const f of s.fahrten || []) if (MITTEL[f.art].wo === 'luft') for (let t = 0; t <= 120; t += 4) { fahrtOrt(s, f, s.takt + t * Math.max(1, this.tempo || 1), o); if (o.teil !== 'fort' && o.teil !== 'da' && Math.hypot(o.x - r.x, o.z - r.z) < 13) return false; } return !s.zufaelle?.some((z) => z.flug && z.phase === 0 || z.rakete && z.phase < 2); }
   start(r) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.4, 3.8, 10), new THREE.MeshStandardMaterial({ color: 0xf2f4f3 }));
     this.ton.donner(0.4);

@@ -2,6 +2,9 @@
 // Dieselbe Tat löst bei jedem etwas anderes aus: Glaube, Angst, Nähe und das Bild, das ein Volk von Gott hat, entscheiden.
 import { klemme } from './zufall.js';
 import { AUSRUF } from './humor.js';
+import { PHAENOMEN_RUF, PHAENOMEN_AUSRUF, PHAENOMEN_WEIT, HIMMELSBLICK } from './phaenomene.js';
+import { WILLE_WEIT } from './willetexte.js';
+import { WILLE_RUF, WILLE_AUSRUF } from './willesprueche.js';
 
 // Ausrufe: Urzeit, Dorf bis Mittelalter, ab der Industrie
 const RUF = {
@@ -22,6 +25,8 @@ Object.assign(RUF, {
 const ZWEIFEL = ['', 'Das war nur der Wind.', 'Zufall. Sonst nichts.'];
 const stufe3 = (v) => ((v?.stufe || 0) < 1 ? 0 : v.stufe < 4 ? 1 : 2);
 const WEIT = { blitz: 34, erdrutsch: 34, manna: 40, funke: 40, seuche: 26, leben: 30, quelle: 34, jungbrunnen: 26, engel: 60, tornado: 45, waldbrand: 34, erdfall: 34, saurier: 60 };
+Object.assign(RUF, PHAENOMEN_RUF); Object.assign(AUSRUF, PHAENOMEN_AUSRUF); Object.assign(WEIT, PHAENOMEN_WEIT);
+Object.assign(RUF, WILLE_RUF); Object.assign(AUSRUF, WILLE_AUSRUF); Object.assign(WEIT, WILLE_WEIT);
 
 // typ: Ereignis oder Art der Rede. gut: +1 Segen, -1 Zorn, 0 neutral
 export function reagiere(sim, typ, gut, x, z, nurVolk = null, nurWesen = null) {
@@ -47,12 +52,14 @@ export function reagiere(sim, typ, gut, x, z, nurVolk = null, nurWesen = null) {
       else art = d < 16 && WEIT[typ] ? 'flucht' : furcht > 0.8 ? 'furcht' : g > 0.55 ? 'verneigen' : 'staunen';
     } else if (gut > 0) art = g + nah * 0.3 + r.zahl() * 0.5 > 1 ? 'verneigen' : r.zahl() < 0.3 + nah * 0.6 ? 'jubel' : 'staunen';
     else art = g + r.zahl() * 0.5 > 0.75 || gemeint ? 'verneigen' : 'staunen';
+    if (typ === 'manna') rest = 10 + r.ganz(8);      // Essen wird nicht bestaunt, sondern gegessen
     // Wer nicht glaubt, zuckt nur mit den Schultern, solange es ihn nicht trifft
     if (s > 0 && g < 0.22 && !gemeint && (gut >= 0 || d > 22) && typ !== 'kommt' && typ !== 'meteor') { if (r.chance(0.5)) continue; art = 'staunen'; rest = 14; text = ZWEIFEL[s]; }
-    if (AUSRUF[typ] && !gemeint && text && r.chance(0.5)) text = r.wahl(AUSRUF[typ]);
-    if (gemeint) { rest += 20; text = ['Ich? Du sprechen zu mir?', 'Du sprichst zu mir? Zu mir!', 'Du meinst wirklich mich? Ich habe gar nichts an!'][s]; }
+    if (AUSRUF[typ] && !gemeint && text && r.chance(0.5)) { const t = r.wahl(AUSRUF[typ]); if (s > 1 || !/\b(Strom|Netz|Auto|Handy|Akku|Fernseher|Telefon)\b/.test(t)) text = t; }      // In der Antike fragt niemand nach dem Strom
+    if (gemeint) { rest += 20; text = ['Ich? Du redest mit mir?', 'Du sprichst zu mir? Zu mir!', 'Du meinst wirklich mich? Ich habe gar nichts an!'][s]; }
     if (w.linie === 1) { if (art === 'verneigen' || art === 'furcht') art = 'staunen'; text = art === 'flucht' ? 'Gefahr erkannt. Ich gehe.' : 'Interessant. Ich speichere das.'; }
     w.re = { art, x, z, ab, rest, text };
+    if (HIMMELSBLICK[typ]) { w.re.x = w.x + HIMMELSBLICK[typ][0] * 50; w.re.z = w.z + HIMMELSBLICK[typ][1] * 50; w.re.rest += 14; }      // Alle sehen dorthin, wo es am Himmel steht
   }
 }
 
@@ -69,7 +76,7 @@ export const gottesbild = (v) => { const g = v.gottesbild || 0; return g > 0.5 ?
 export function deuteTat(sim, gut, x, z, r) {
   for (const v of sim.voelker) {
     if (Math.hypot(v.x - x, v.z - z) > (r ? r * 3 + 12 : 300)) continue;
-    v.anlass = gut > 0 ? 'dank' : 'bitte';
+    v.anlass = gut > 0 ? 'dank' : 'bitte'; if (gut > 0 && v.nahrung < v.pop) continue;      // Wer hungert, isst und sammelt erst. Gedankt wird zur gewohnten Stunde
     if (v.naechsteAndacht !== undefined) v.naechsteAndacht = Math.min(v.naechsteAndacht, sim.takt + (gut > 0 ? 70 : 130));
   }
 }

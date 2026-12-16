@@ -1,6 +1,7 @@
 // Stufenloser Blick vom Weltall bis zum einzelnen Wesen.
 import * as THREE from 'three';
 import { R, U, ERDMATRIX, ERDMATRIX_INV, kruemmung } from './gemeinsam.js';
+import { gelaende, WEITE } from './umland.js';
 
 const V = THREE.Vector3, { clamp, lerp, smoothstep } = THREE.MathUtils;
 export const WEIT = 9000;
@@ -11,7 +12,7 @@ export class Blick {
     this.k = kamera; this.f = flaeche; this.welt = welt;
     this.fokus = new V(0, 1, 0);          // Blickpunkt als Richtung vom Erdmittelpunkt
     this.dist = WEIT; this.distZ = WEIT; this.winkel = 0.5; this.winkelZ = 0.5; this.neigung = 0.62; this.neigungZ = 0.62;
-    this.tasten = new Set(); this.folge = null; this.zeiger = new Map(); this.bewegt = 0; this.ruhe = 5; this.flug = null;
+    this.tasten = new Set(); this.folge = null; this.zeiger = new Map(); this.bewegt = 0; this.ruhe = 5; this.flug = null; this.ziel = new V(); this.heb = 0;
     this._eingabe();
   }
   _eingabe() {
@@ -22,10 +23,10 @@ export class Blick {
       const p = this.zeiger.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; this.bewegt += Math.abs(dx) + Math.abs(dy);
       if (this.zeiger.size === 2) {
-        const [a, b] = [...this.zeiger.values()], alt = Math.hypot(a.x - b.x, a.y - b.y), aw = Math.atan2(a.y - b.y, a.x - b.x);
-        p.x = e.clientX; p.y = e.clientY;
-        this.zoom(alt / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))); const wd = Math.atan2(a.y - b.y, a.x - b.x) - aw; this.winkelZ += Math.atan2(Math.sin(wd), Math.cos(wd));
-        this.neigungZ = clamp(this.neigungZ + dy * 0.0028, 0.1, 1.5); this.folge = null;      // beide Finger hoch oder runter: Blick neigen
+        const [a, b] = [...this.zeiger.values()], alt = [a.x, a.y, b.x, b.y]; p.x = e.clientX; p.y = e.clientY; p.dy = (p.dy || 0) + dy;
+        // Beide Finger hoch oder runter: Blick neigen. Nur der gemeinsame Weg zählt, ein ruhender Daumen kippt nichts
+        const g = (a.dy || 0) * (b.dy || 0) > 0 ? Math.sign(a.dy) * Math.min(Math.abs(a.dy), Math.abs(b.dy)) : 0; if (g) { a.dy -= g; b.dy -= g; this.neigungZ = clamp(this.neigungZ + g * 0.0056, 0.1, 1.5); }
+        this.zweiFinger([alt[0], alt[1] + g, alt[2], alt[3] + g], [a.x, a.y, b.x, b.y]); this.folge = null;
         return;
       }
       p.x = e.clientX; p.y = e.clientY;
@@ -41,6 +42,18 @@ export class Blick {
     addEventListener('blur', () => this.tasten.clear());
   }
   zoom(f) { this.distZ = clamp(this.distZ * f, 7, 14000); }
+  // Zwei Finger halten die Welt fest: Sie dreht sich mit ihnen, und was unter ihnen liegt, bleibt dort. alt und neu: [x1, y1, x2, y2] in Bildpunkten
+  zweiFinger(alt, neu) {
+    const weg = (q) => Math.max(1, Math.hypot(q[0] - q[2], q[1] - q[3])), lage = (q) => Math.atan2(q[1] - q[3], q[0] - q[2]), wd = lage(neu) - lage(alt), dw = Math.atan2(Math.sin(wd), Math.cos(wd)), vor = this.distZ;
+    this.zoom(weg(alt) / weg(neu)); const z = this.distZ / vor, nah = 1 - smoothstep(vor, 700, 2200);      // aus großer Höhe dreht sich die ganze Kugel um ihre Mitte
+    if (nah > 0 && this.f.clientHeight) { const [ax, ay] = this.unter((alt[0] + alt[2]) / 2, (alt[1] + alt[3]) / 2, this.dist), [x, y] = this.unter((neu[0] + neu[2]) / 2, (neu[1] + neu[3]) / 2, this.dist * z), c = Math.cos(dw), q = Math.sin(dw); this.schiebe(nah * (ax - x * c + y * q), nah * (ay - x * q - y * c)); }
+    this.winkelZ -= dw; this.winkel -= dw; this.dist *= z;      // ohne Nachziehen, der Finger führt
+  }
+  // Welcher Bodenpunkt liegt unter diesem Bildpunkt? Meter nach rechts und nach vorn vom Blickpunkt aus, auf ebenem Grund
+  unter(mx, my, dist) {
+    const f = this.f, t = Math.tan(this.k.fov * Math.PI / 360) * 2 / f.clientHeight, v = this.k.view?.enabled ? this.k.view : null, u = (mx - f.clientWidth / 2 + (v ? v.offsetX : 0)) * t, w = (f.clientHeight / 2 - my - (v ? v.offsetY : 0)) * t, n = this.neig ?? this.neigung, c = Math.cos(n), s = Math.sin(n), l = dist * s / Math.max(0.12, s - w * c);
+    return [l * u, l * (c + w * s) - dist * c];
+  }
 
   // Achsen auf der Kugel am Blickpunkt
   rahmen() {
@@ -70,6 +83,7 @@ export class Blick {
     this.fokus.copy(e.applyMatrix3(ERDMATRIX_INV)).normalize(); if (n) { this.flug.von.copy(n[0].applyMatrix3(ERDMATRIX_INV)); this.flug.nach.copy(n[1].applyMatrix3(ERDMATRIX_INV)); }
     this.folge = null; this.hoch = null;
   }
+  _bergIm(P, pos) { for (let i = 2; i < 12; i++) { const t = i / 12, x = P.x + (pos.x - P.x) * t, z = P.z + (pos.z - P.z) * t; if (Math.hypot(x, z) < WEITE && P.y + (pos.y - P.y) * t < gelaende(this.welt, x, z) + kruemmung(x, z) + 0.35) return true; } return false; }
   get ort() { return { x: this.fokus.x * R, z: this.fokus.z * R, fern: this.fokus.y < 0.99 }; }
 
   bild(dt, beben, orte) {
@@ -99,14 +113,17 @@ export class Blick {
     if (this.distZ < mind) this.distZ = mind;
 
     const { oben, vor, rechts } = this.rahmen(), x = oben.x * R, z = oben.z * R;
-    const h = fern < 100 ? Math.max(this.welt.h(x, z), U.uMeer.value) : 0, hoch = this.hoch = (this.hoch ?? h) + (h - (this.hoch ?? h)) * Math.min(1, dt * 5);
+    // Wem man folgt, bleibt in der Bildmitte, auch hoch in der Luft oder unter Wasser
+    const wer = this.folge !== null ? orte.get(this.folge) : null, h = wer && !wer.innen ? wer.y - kruemmung(wer.x, wer.z) : fern < WEITE ? Math.max(gelaende(this.welt, x, z), U.uMeer.value) : 0, hoch = this.hoch = (this.hoch ?? h) + (h - (this.hoch ?? h)) * Math.min(1, dt * 5);
     this.neig = lerp(this.neigung, Math.PI / 2 - 0.001, smoothstep(this.dist, 700, 4200));
     // Fluchtpunkt: P = Erdmitte + oben * (R + hoch), in lokaler Genauigkeit gerechnet
     const P = new V(x, R * (oben.y - 1), z).addScaledVector(oben, hoch + Math.min(1, this.dist / 30));
-    const weg = vor.clone().multiplyScalar(-Math.cos(this.neig)).addScaledVector(oben, Math.sin(this.neig));
-    const pos = P.clone().addScaledVector(weg, this.dist);
-    if (Math.hypot(pos.x, pos.z) < 99 && pos.y < 60) { const b = Math.max(this.welt.h(pos.x, pos.z), U.uMeer.value + U.uWelle.value.w * 0.6) + kruemmung(pos.x, pos.z) + 1.4; if (pos.y < b) pos.y = b; }
-    if (beben > 0) { const s = beben * Math.min(1.6, this.dist * 0.012); pos.add(new V((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)); }
+    const weg = new V(), pos = new V(), stelle = (n) => { weg.copy(vor).multiplyScalar(-Math.cos(n)).addScaledVector(oben, Math.sin(n)); pos.copy(P).addScaledVector(weg, this.dist); };
+    // Liegt ein Berg zwischen Auge und Blickpunkt, steigt der Blick weich darüber hinweg und sinkt danach wieder
+    { let n = this.neig; if (this.dist < 400 && fern < WEITE) for (let i = 0; i < 12 && n < 1.45; i++) { stelle(n); if (!this._bergIm(P, pos)) break; n += 0.1; } const soll = n - this.neig; this.heb += (soll - this.heb) * Math.min(1, dt * (soll > this.heb ? 7 : 1.6)); if (this.heb < 0.004) this.heb = 0; this.neig = Math.min(1.5, this.neig + this.heb); stelle(this.neig); }
+    this.ziel.copy(P);
+    if (Math.hypot(pos.x, pos.z) < WEITE && pos.y < 60) { const b = Math.max(gelaende(this.welt, pos.x, pos.z), U.uMeer.value + U.uWelle.value.w * 0.6) + kruemmung(pos.x, pos.z) + 1.4; if (pos.y < b) pos.y = b; }
+    if (beben > 0) { const s = beben * Math.min(1.6, this.dist * 0.012) * 0.5, t = U.uZeit.value, w = (a, b) => Math.sin(t * a + b) * 0.6 + Math.sin(t * a * 1.7 + b * 2.3) * 0.4; pos.add(new V(w(27, 0), w(31, 2), w(23, 4)).multiplyScalar(s)); }      // weiches Schwanken statt eines neuen Sprungs in jedem Bild
     const zAchse = pos.clone().sub(P).normalize(), yAchse = new V().crossVectors(zAchse, rechts).normalize(), xAchse = new V().crossVectors(yAchse, zAchse);
     this.k.position.copy(pos);
     this.k.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAchse, yAchse, zAchse));
@@ -135,7 +152,7 @@ export class Blick {
       p.copy(o).addScaledVector(d, t);
       const fern = Math.hypot(p.x, p.z);
       if (fern > R * 0.9) return null;
-      const g = (fern < 99 ? Math.max(this.welt.h(p.x, p.z), U.uMeer.value) : 0) + kruemmung(p.x, p.z);
+      const g = (fern < WEITE ? Math.max(gelaende(this.welt, p.x, p.z), U.uMeer.value) : 0) + kruemmung(p.x, p.z);
       if (p.y <= g) return { x: p.x, y: g, z: p.z };
     }
     return null;

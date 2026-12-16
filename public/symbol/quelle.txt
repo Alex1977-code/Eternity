@@ -1,0 +1,1 @@
+Erzeugt von app/baue.mjs aus img/symbol.png 6dc8db2ad510124616d44ac1

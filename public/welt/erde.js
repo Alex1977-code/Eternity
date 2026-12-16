@@ -1,7 +1,13 @@
 // Der Erdball mit echten NASA-Bildern, Meer, Wolken, Atmosphäre und Sternenhimmel.
 import * as THREE from 'three';
 import { REGIONEN, reichBei, imKrieg } from '../sim/weltreiche.js';
-import { R, U, RAUSCHEN, STIMMRING, HIMMEL, ERDMATRIX, ERDMATRIX_INV, INSELRICHTUNG, mitte } from './gemeinsam.js';
+import { R, U, MEER, RAUSCHEN, STIMMRING, HIMMEL, ERDMATRIX, ERDMATRIX_INV, INSELRICHTUNG, mitte } from './gemeinsam.js';
+import { N, MEER_KOPF } from './phaenomene.js';
+import { TEILEN } from './wille.js';
+import { FLUSS, FLUR } from './umland.js';
+import { stundenwinkel, LICHT_TAG } from '../sim/tagesablauf.js';
+
+const K = Math.PI * 2, rund = (x) => ((x % K) + K) % K, HELL = [[-1.15, 1.2]];
 
 // Kugel aus Ringen um die Insel: nah an der Insel fein, am anderen Ende der Welt grob
 function ringKugel(seg = 224) {
@@ -26,8 +32,8 @@ function ringKugel(seg = 224) {
 }
 
 const ERDE_V = /* glsl */`
-uniform float uMeer, uZeit, uLandOrt; uniform vec4 uWelle;
-varying vec3 vPos; varying float vWelle;
+uniform float uMeer, uZeit, uLandOrt; uniform vec4 uWelle, uStrudel;
+varying vec3 vPos; varying float vWelle, vHub;
 void main(){
   vec3 p = position, oben = normalize(position + vec3(0.0, ${R}.0, 0.0));
   float fern = length(p.xz), nah = p.y > -400.0 ? 1.0 - smoothstep(130.0, 420.0, fern) : 0.0;
@@ -38,22 +44,42 @@ void main(){
   vWelle = w * front * quer * nah;
   float hub = uMeer * nah + vWelle;
   hub += nah * mix(1.0, 0.25, uLandOrt) * (sin(p.x * 0.35 + uZeit * 0.9) * 0.05 + sin(p.z * 0.28 - uZeit * 0.7) * 0.05);
-  p += oben * hub;
+  if (uStrudel.w > 0.0) { float k = length(p.xz - uStrudel.xy) / uStrudel.z; hub -= uStrudel.w * exp(-k * k * 9.0) * nah - 0.16 * smoothstep(1.3, 0.8, k) * smoothstep(0.3, 0.7, k) * nah; }
+  vHub = hub; p += oben * hub;
   vPos = p;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
 const NR = REGIONEN.length;
+// Drei Fassungen: die knappe für die Insel ist in einem Viertel der Zeit übersetzt, LAND kann Festland, SELTEN dazu Nordlicht im Wasser, Meeresleuchten, Strudel und das geteilte Meer.
+// Was eine Fassung nicht kann, ist dort gleich null, deshalb sehen alle gleich aus, solange nichts davon geschieht.
 const ERDE_F = /* glsl */`
+#ifdef LAND
+#define AN_LAND (uLandOrt > 0.5)
+#else
+#define AN_LAND false
+#endif
+#ifdef SELTEN
+#define SELTEN_AN true
+#else
+#define SELTEN_AN false
+#endif
+uniform float uSelten;
 uniform vec4 uReg[${NR}]; uniform vec4 uRegF[${NR}]; uniform float uKarte;
 uniform sampler2D uTag, uLichter, uRelief, uWasser, uHoehe;
 uniform vec3 uSonne, uStimmeFarbe; uniform mat3 uErd; uniform vec4 uStimme, uWelle;
 precision highp sampler2DArray;
 uniform float uZeit, uMeer, uEis, uWarm, uNass, uAusbreitung, uKamHoehe, uVollendet, uLandOrt, uWueste, uGruen; uniform vec3 uInsel; uniform sampler2DArray uBodenF; uniform vec4 uDruck, uBrand;
-varying vec3 vPos; varying float vWelle;
+varying vec3 vPos; varying float vWelle, vHub;
 ${RAUSCHEN}
 ${HIMMEL}
 ${STIMMRING}
+${MEER_KOPF}
+${TEILEN}
+${FLUSS}
+${FLUR}
+// Grund unter dem Wasser. Hinter dem Schauplatz eines Landes fließt der Fluss weiter, sonst ist dort Festland
+float bodenhoehe(vec2 q){ float h = texture2D(uHoehe, (q + 100.0) / 200.0).r; if (!AN_LAND) return h; float r = max(abs(q.x), abs(q.y)); return r < 84.0 ? h : mix(h, flussbett(flussab(q)), smoothstep(84.0, 90.0, r)); }
 vec4 karte(sampler2D t, vec2 uv, vec2 dx, vec2 dy){ return textureGrad(t, uv, dx, dy); }
 void main(){
   vec3 N = normalize(vPos + vec3(0.0, ${R}.0, 0.0));
@@ -70,8 +96,10 @@ void main(){
   float sonne = dot(N, uSonne);
   float hell = smoothstep(-0.12, 0.28, sonne);
   vec2 q = vPos.xz;
+  // Hier ist das Meer geteilt. uSelten: Kommt die volle Fassung zu spät, öffnet sich der Weg von der Mitte aus
+  if (SELTEN_AN && uTeilB.z > 0.0 && abst < 900.0 && vPos.y > -400.0) { vec2 a = uTeil.zw, d = q - uTeil.xy; if (uSelten > 0.0 && geteilt(uTeil.xy + a * dot(d, a) + vec2(-a.y, a.x) * dot(d, vec2(-a.y, a.x)) / uSelten)) discard; }
   float lokal = vPos.y > -400.0 ? 1.0 - smoothstep(60.0, 140.0, max(abs(q.x), abs(q.y)) ) : 0.0;
-  float wellig = lokal; if (uLandOrt > 0.5) { float hh = texture2D(uHoehe, (q + 100.0) / 200.0).r; lokal *= step(max(abs(q.x), abs(q.y)) + (f2(q * 0.12) - 0.5) * 22.0 * step(66.0, max(abs(q.x), abs(q.y))), 84.0) * step(hh, uMeer + vWelle + 0.02); wasser = mix(wasser, 0.0, 1.0 - smoothstep(90.0, 260.0, length(q))); }
+  float hBoden = 0.0; if (AN_LAND) { hBoden = bodenhoehe(q); lokal = vPos.y > -400.0 ? step(hBoden, uMeer + vWelle + 0.02) * max(step(max(abs(q.x), abs(q.y)), 84.0), (1.0 - smoothstep(700.0, 1300.0, length(q))) * (1.0 - smoothstep(700.0, 1500.0, uKamHoehe)) * (1.0 - wasser)) : 0.0; wasser = mix(wasser, 0.0, 1.0 - smoothstep(90.0, 260.0, length(q))); }
 
   // ---- Land: Relief aus der Höhenkarte ----
   float h0 = karte(uRelief, uv, dx, dy).r, hx = karte(uRelief, uv + vec2(0.0007, 0.0), dx, dy).r, hy = karte(uRelief, uv + vec2(0.0, 0.0014), dx, dy).r;
@@ -83,10 +111,10 @@ void main(){
   land = mix(land, vec3(grau) * vec3(1.5, 1.12, 0.66), uWarm * 0.6 * smoothstep(0.9, 0.2, abs(lat)));
 
   // Nahe am Schauplatz reicht das Satellitenbild nicht: Fotostruktur, Wälder und Felder kommen dazu
-  if (uLandOrt > 0.5 && vPos.y > -900.0) {
-    float rq = length(q), nahL = max((1.0 - smoothstep(350.0, 1500.0, abst)) * (1.0 - smoothstep(300.0, 1400.0, rq)), 1.0 - smoothstep(100.0, 620.0, rq + (f2(q * 0.012) - 0.5) * 260.0)), wald = smoothstep(0.50, 0.62, f2(q * 0.035 + 3.0)) * (1.0 - uWueste), feld2 = step(0.62, n2(floor(q * 0.045) + 0.5)) * (1.0 - uWueste) * smoothstep(80.0, 120.0, length(q));
+  if (AN_LAND && vPos.y > -900.0) {
+    float rq = length(q), nahL = max((1.0 - smoothstep(350.0, 1500.0, abst)) * (1.0 - smoothstep(300.0, 1400.0, rq)), 1.0 - smoothstep(100.0, 620.0, rq + (f2(q * 0.012) - 0.5) * 260.0)), wald = smoothstep(0.50, 0.62, f2(q * 0.035 + 3.0)) * (1.0 - uWueste);
     vec3 gr = texture(uBodenF, vec3(q * 0.16, mix(1.0, 0.0, step(0.5, uWueste)))).rgb, mt = mix(mix(vec3(1.10, 0.90, 0.50), vec3(0.62, 0.78, 0.32), clamp(uGruen, 0.0, 1.0)), vec3(2.0, 1.78, 1.42), step(0.5, uWueste)); vec3 nahF = gr * mt * (0.75 + 0.5 * f2(q * 0.05));
-    nahF = mix(nahF, vec3(0.045, 0.075, 0.022) * (0.6 + 0.9 * n2(q * 0.9)), wald * 0.9); nahF = mix(nahF, mix(vec3(0.30, 0.25, 0.09), vec3(0.14, 0.17, 0.05), n2(floor(q * 0.045))) * (0.85 + 0.25 * sin(q.x * 2.2)), feld2 * 0.75);
+    nahF = mix(nahF, vec3(0.045, 0.075, 0.022) * (0.6 + 0.9 * n2(q * 0.9)), wald * 0.9); { vec4 f = flurfarbe(q); nahF = mix(nahF, f.rgb, f.a * 0.7 * (1.0 - wald) * (1.0 - uWueste)); }
     land = mix(land, nahF, nahL);
   }
   // ---- Meer ----
@@ -97,11 +125,12 @@ void main(){
   #define WH(o) (n2(w1 + (o) * 0.16) * 0.9 + n2(w2 + (o) * 0.37) * 0.5 + n2(w3 + (o) * 1.3) * 0.2 * nahsicht + n2(w4 + (o) * 3.1) * 0.085 * fein + n2(w4.yx * 2.3 + (o) * 7.1) * 0.03 * fein)
   float c0 = WH(vec2(0.0));
   vec3 Nw = normalize(N - vec3(WH(vec2(eps, 0.0)) - c0, 0.0, WH(vec2(0.0, eps)) - c0) * (0.35 / eps) * mix(0.55, 0.42, fein) * nahsicht);
+  float strudel = 0.0, strudelK = 9.0; if (SELTEN_AN && uStrudel.w > 0.0 && lokal > 0.0) { float staerke = uStrudel.w * uSelten; vec2 r = q - uStrudel.xy; float k = length(r) / uStrudel.z; strudelK = k; if (k < 1.7) { float auf = staerke * 18.0 * k * exp(-k * k * 9.0) / uStrudel.z; Nw = normalize(Nw - vec3(r.x, 0.0, r.y) / max(length(r), 0.01) * auf * 0.9); strudel = strudelSchaum(r, k) * smoothstep(1.65, 0.75, k) * smoothstep(0.05, 0.22, k) * min(1.0, staerke * 0.5); } }
   vec3 tief = mix(tag * 0.75, vec3(0.008, 0.045, 0.085), 0.55);
   float schaum = 0.0; vec3 klar = vec3(0.0);
   if (lokal > 0.0) {
-    float h = texture2D(uHoehe, (q + 100.0) / 200.0).r;
-    float t = uMeer + vWelle - h;
+    float h = bodenhoehe(q);
+    float t = max(vHub, uMeer + vWelle - 0.1) - h;      // mit dem Seegang, sonst läge auf flachem Sand eine weiße Platte
     // Blick durchs Wasser: der echte Sandboden, mit der Tiefe von Rot nach Blau verschluckt
     vec2 bricht = q + Nw.xz * min(t, 3.0) * 0.8;
     vec3 grund = mix(texture(uBodenF, vec3(bricht * 0.4, 0.0)).rgb * vec3(1.02, 0.96, 0.84), texture(uBodenF, vec3(bricht * 0.16, 3.0)).rgb * 0.5, smoothstep(0.50, 0.66, f2(bricht * 0.16 + 4.0)) * smoothstep(0.8, 3.0, t));
@@ -112,23 +141,28 @@ void main(){
     tief = mix(tief, grund * weg + streu * (1.0 - weg), lokal);
     float brand = sin(t * 4.2 - uZeit * 1.5 + n2(q * 0.5) * 5.0) * 0.5 + 0.5;
     vec2 sq = q * 1.6 + vec2(f2(q * 0.8 + uZeit * 0.12), f2(q * 0.8 - uZeit * 0.1 + 5.0)) * 1.8; float netz = 1.0 - smoothstep(0.015, 0.11, abs(f2(sq) - 0.47)), dicht = smoothstep(0.5, 0.0, t);
-    schaum = (smoothstep(1.25, 0.15, t) * (0.25 + 0.75 * brand) * max(netz, dicht * 0.9) * 0.85 + smoothstep(0.16, 0.0, t) * 0.5) * lokal;
+    schaum = (smoothstep(1.25, 0.15, t) * (0.25 + 0.75 * brand) * max(netz, dicht * 0.9) * 0.85 + smoothstep(0.16, 0.0, t) * 0.5) * lokal * smoothstep(0.0, 0.10, t);      // der letzte dünne Film ist nur nasser Sand
   }
   float kamm = smoothstep(0.6, 5.5, vWelle) * smoothstep(0.42, 0.72, f2(q * 0.55 + f2(q * 0.3 + uZeit * 0.3) * 2.0) * 0.75 + exp(-abs(dot(q, uWelle.xy) - uWelle.z) * 0.28) * 0.6);
-  schaum = max(schaum, kamm);
+  schaum = max(schaum, kamm); schaum = max(schaum, strudel * 0.85);
+  if (strudelK < 1.0) tief *= mix(1.0, 0.25, exp(-strudelK * strudelK * 14.0) * min(1.0, uStrudel.w * uSelten * 0.6));
   vec3 H = normalize(V + uSonne);
   float glanz = pow(max(dot(Nw, H), 0.0), mix(260.0, 240.0, nahsicht)) * mix(0.20, 1.6, nahsicht) * smoothstep(-0.02, 0.1, sonne);
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0);
   vec3 spiegel = reflect(-V, normalize(mix(N, Nw, mix(1.0, 0.55, smoothstep(30.0, 300.0, abst))))); { float hs = dot(spiegel, N); spiegel = normalize(spiegel + N * (sqrt(hs * hs + 0.012) - hs)); }
-  vec3 himmel = mix(himmelFarbe(N, N, 0.0) * 0.9, himmelFarbe(spiegel, N, 0.9), nahsicht);
+  vec3 himmel = mix(himmelFarbe(N, N, 0.0) * 0.9, himmelFarbe(spiegel, N, 0.9 * smoothstep(0.10, 0.34, dot(spiegel, N))), nahsicht)      /* flach gespiegelte Wolken standen als Säulen auf dem Meer */;
   float staubig = 1.0 - 0.85 * uDunkel * nahsicht;
+  if (SELTEN_AN && uNord > 0.0) himmel += nordlicht(normalize(spiegel), 8.0) * 0.6 * nahsicht * uSelten;
   vec3 meer = tief * (0.03 + 1.0 * hell * staubig) * (1.0 - fres) + himmel * fres * mix(0.5, 1.0, nahsicht) + vec3(1.0, 0.86, 0.66) * glanz * staubig * (1.0 - uNass * 0.8);
   meer = mix(meer, vec3(0.80, 0.86, 0.88) * (0.05 + 0.85 * hell * staubig), schaum * 0.85);
+
+  if (SELTEN_AN && uLeuchten > 0.0) meer += uSelten * meerGlut(q, max(schaum, strudel), lokal > 0.0 ? uMeer + vWelle - bodenhoehe(q) : 0.0, Nw, V, lokal, abst);
+  if (uMondL.w > 0.0) meer += uMondF * (pow(max(dot(Nw, normalize(V + uMondL.xyz)), 0.0), 150.0) * 2.6 + pow(max(dot(normalize(mix(N, Nw, 0.6)), normalize(V + uMondL.xyz)), 0.0), 28.0) * 0.10) * uMondL.w * nahsicht;
 
   vec3 c = mix(land * (0.02 + 1.2 * relief), meer, max(wasser, lokal));
 
   // Die Heimatinsel bleibt sichtbar, auch wenn man gerade woanders ist
-  if (uLandOrt > 0.5) { float di = distance(e, uInsel), ri = 0.0185 * (0.8 + 0.45 * n3(e * 130.0)); c = mix(c, vec3(0.10, 0.34, 0.38) * (0.03 + hell), smoothstep(ri * 1.5, ri * 1.05, di) * 0.7); c = mix(c, mix(vec3(0.10, 0.15, 0.04), vec3(0.11, 0.09, 0.08), smoothstep(0.006, 0.003, distance(di, 0.0))) * (0.03 + hell), smoothstep(ri, ri * 0.88, di)); }
+  if (AN_LAND) { float di = distance(e, uInsel), ri = 0.0185 * (0.8 + 0.45 * n3(e * 130.0)); c = mix(c, vec3(0.10, 0.34, 0.38) * (0.03 + hell), smoothstep(ri * 1.5, ri * 1.05, di) * 0.7); c = mix(c, mix(vec3(0.10, 0.15, 0.04), vec3(0.11, 0.09, 0.08), smoothstep(0.006, 0.003, distance(di, 0.0))) * (0.03 + hell), smoothstep(ri, ri * 0.88, di)); }
   // ---- Eis: wächst in der Eiszeit, schmilzt im Klimawandel ----
   float rauh = f3(e * 9.0) * 0.28;
   float rand = mix(1.28 + uWarm * 0.16, 0.62, uEis);
@@ -241,6 +275,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+const LICHTWORT = { fenster: HELL, zwang: true };
 export class Erde {
   constructor(szene, renderer, fertig) {
     const lader = new THREE.TextureLoader(new THREE.LoadingManager(fertig));
@@ -255,7 +290,9 @@ export class Erde {
       uTag: { value: bild('earth-blue-marble.jpg') }, uLichter: { value: bild('earth-night.jpg') }, uRelief: { value: bild('earth-topology.png', false) },
       uWasser: { value: bild('earth-water.png', false) }, uErd: erd, uInsel: { value: INSELRICHTUNG }, uVollendet: { value: 0 }, uKarte: { value: 0 }, uReg: { value: REGIONEN.map((r) => new THREE.Vector4(...r.dir, 0)) }, uRegF: { value: REGIONEN.map(() => new THREE.Vector4()) },
     };
-    this.kugel = new THREE.Mesh(ringKugel(), new THREE.ShaderMaterial({ vertexShader: ERDE_V, fragmentShader: ERDE_F, uniforms: { ...U, ...this.eigen } }));
+    this.eigen.uSelten = { value: 1 }; const uniforms = { ...U, ...this.eigen, ...N }, fassung = (defines) => new THREE.ShaderMaterial({ defines, vertexShader: ERDE_V, fragmentShader: ERDE_F, uniforms });
+    this.fassungen = [fassung({}), fassung({ LAND: 1 }), fassung({ LAND: 1, SELTEN: 1 })]; this.bereit = () => true;      // bereit(Stoff): schon übersetzt? haupt.js fragt den Vorwärmer
+    this.kugel = new THREE.Mesh(ringKugel(), this.fassungen[0]);
     this.kugel.frustumCulled = false;
     szene.add(this.kugel);
 
@@ -289,25 +326,53 @@ export class Erde {
     this.modus = 'lauf';
   }
 
-  // Die Sonne wandert über die Längengrade, die Erde bleibt in unserem Bezugssystem stehen
-  sonne(dt) {
-    if (this.modus === 'lauf') this.lauf += dt * (Math.PI * 2) / 170;
-    else { const ziel = 0.55, d = Math.atan2(Math.sin(ziel - this.lauf), Math.cos(ziel - this.lauf)); this.lauf += d * Math.min(1, dt * 1.6); }
+  // Die Sonne wandert über die Längengrade, die Erde bleibt in unserem Bezugssystem stehen. lauf = Stundenwinkel, 0 ist Mittag.
+  // h: Uhrzeit der Welt (null: noch keine Welt, Titelbild), tempo: Zeitraffer. Steht die Zeit, steht auch die Sonne.
+  sonne(dt, h = null, tempo = 1) {
+    if (this.modus !== 'lauf') { const ziel = 0.55, d = Math.atan2(Math.sin(ziel - this.lauf), Math.cos(ziel - this.lauf)); this.lauf += d * Math.min(1, dt * 1.6); }
+    else if (h === null) this.lauf += dt * K / 170;
+    else if (tempo > 0 && !this.warte(dt, h, tempo)) this.lauf = this.folge(dt, h, tempo);
     const dek = 0.2, l = mitte.laenge - this.lauf;
     U.uSonne.value.set(Math.cos(dek) * Math.cos(l), Math.cos(dek) * Math.sin(l), Math.sin(dek)).applyMatrix3(ERDMATRIX_INV).normalize();
     this.himmelU.uSternDreh.value = -l;
     U.uNacht.value = 1 - THREE.MathUtils.smoothstep(U.uSonne.value.y, -0.1, 0.18);
   }
-  morgen() { this.lauf = -1.15; this.umUhr = 0; }
+  // Bis 3× genau nach der Uhr. Darüber ein gleichmäßiger Umlauf je LICHT_TAG Sekunden, sonst flackerte es. Danach holt die Sonne auf, immer vorwärts.
+  folge(dt, h, tempo) {
+    if (tempo > 3) return this.lauf + dt * K / LICHT_TAG; const d = rund(stundenwinkel(h) - this.lauf);
+    // Nach einem Schauspiel steht die Sonne falsch. Sie holt in etwa fünf Sekunden auf, egal wie weit: Ein Sprung von Nacht auf Tag blendet
+    const uhr = this.hAlt === undefined || dt <= 0 ? 0 : Math.min(1.2, rund(stundenwinkel(h) - stundenwinkel(this.hAlt)) / dt); this.hAlt = h; if (d > K - 0.5) return this.lauf + dt * 0.02; if (d < 0.12) { this.holt = 0; return this.lauf + Math.min(d, dt * 1.2); }
+    this.holt ||= Math.max(0.3, d / 5); return this.lauf + Math.min(d, dt * (uhr + this.holt * Math.min(1, 0.25 + d * 1.5)));
+  }
+  stelle(h) { this.lauf = stundenwinkel(h); this.umUhr = 0; }
+  // Nordlicht braucht Nacht, Nebensonnen eine tiefe Sonne: Hat Gott es gerufen, läuft das Licht im Zeitraffer dorthin und bleibt, solange es dauert.
+  // Was von selbst kommt, darf die Sonne nur kurz aufhalten (gut zwei Stunden), dann geht der Tag weiter. Die Uhr der Welt läuft immer richtig.
+  warte(dt, h, tempo) {
+    const w = this.wort > 0 ? LICHTWORT : this.wunsch; if (this.wort > 0) this.wort -= dt; if (!w || tempo > 3 && !w.zwang) return false; let vor = 1e9, rest = -1;
+    if (!w.zwang) { const c = stundenwinkel(h); let nah = false; for (const [a, b] of w.fenster) { const q = rund(c - b); if (q > 0 && q < 0.6) nah = true; } if (!nah) return false; }
+    for (const [a, b] of w.fenster) { if (rund(this.lauf - a) <= b - a) rest = b - a - rund(this.lauf - a); vor = Math.min(vor, rund(a - this.lauf)); }
+    if (rest >= 0) { this.lauf += Math.min(dt * K / 170, rest * dt * 0.4); return true; }
+    if (!w.zwang) return false;
+    this.lauf += Math.min(vor + 0.02, dt * (0.35 + vor * 1.1)); return true;
+  }
+  // „Es werde Licht“: Für eine Weile wird es hell, egal, was die Uhr sagt
+  morgen() { this.wort = 14; }
   // Umgebungslicht nachführen, wenn sich Sonne oder Wetter ändern
   licht(dt, szene) {
-    if ((this.umUhr -= dt) > 0) return;
-    this.umUhr = 2.2; const alt = this.ziel, h = U.uKamHoehe.value, o = this.himmelU.uOben.value.clone(), hell = THREE.MathUtils.smoothstep(U.uSonne.value.y, -0.1, 0.3) * (1 - 0.85 * U.uDunkel.value);
+    this.umUhr -= dt; this.umAlt = (this.umAlt || 0) + dt; const sy = U.uSonne.value.y, neu = Math.abs(sy - (this.umY ?? 9)) > 0.035 * (sy > -0.2 && sy < 0.35 ? 1 : 3) && this.umAlt > 0.9; if (this.umUhr > 0 && !neu) return;
+    this.umUhr = 3.5; this.umAlt = 0; this.umY = sy; const alt = this.ziel, h = U.uKamHoehe.value, o = this.himmelU.uOben.value.clone(), hell = THREE.MathUtils.smoothstep(U.uSonne.value.y, -0.1, 0.3) * (1 - 0.85 * U.uDunkel.value);
     U.uKamHoehe.value = 0; this.himmelU.uOben.value.set(0, 1, 0); this.boden.material.color.setRGB(0.075, 0.085, 0.05).multiplyScalar(0.03 + hell).lerp(new THREE.Color(0.5, 0.55, 0.6).multiplyScalar(hell), U.uEis.value);
     this.ziel = this.pmrem.fromScene(this.umgebung, 0.015, 0.1, 100); szene.environment = this.ziel.texture; alt?.dispose(); U.uKamHoehe.value = h; this.himmelU.uOben.value.copy(o);
   }
 
+  // Die knappste Fassung der Erdkugel, die alles Nötige kann. Ist sie noch nicht übersetzt, bleibt die bisherige, und die neuen Effekte blenden danach ein
+  waehleFassung(dt) {
+    const s = N.uStrudel.value.w + N.uLeuchten.value + N.uNord.value + U.uTeilB.value.z, soll = s > 0 || MEER.will ? 2 : U.uLandOrt.value > 0.5 ? 1 : 0, K = this.kugel, ist = this.fassungen.indexOf(K.material), u = this.eigen.uSelten; MEER.voll = this.bereit(this.fassungen[2]); if (soll === 2 && !MEER.voll) this.eilt?.();
+    if (u.value < 1) u.value = Math.min(1, u.value + dt / 1.5); if (soll === ist) { this.rast = 0; return; } if (soll < ist && (this.rast = (this.rast || 0) + dt) < 4 && ist === 2) return;      // nicht hin und her
+    const neu = soll === 1 && !this.bereit(this.fassungen[1]) && MEER.voll ? 2 : soll; if (neu === ist || !this.bereit(this.fassungen[neu])) return; K.material = this.fassungen[neu]; if (neu === 2) u.value = s < 0.06 ? 1 : 0; this.rast = 0;
+  }
   bild(zeit, sim, kamera) {
+    this.waehleFassung(Math.min(0.1, Math.max(0, zeit - (this.zeitF ?? zeit)))); this.zeitF = zeit; MEER.will = false;
     this.himmelU.uOben.value.set(kamera.position.x, kamera.position.y + R, kamera.position.z).normalize();
     this.wolken.visible = this.huelle.visible = U.uKamHoehe.value > 240;
     const raum = sim.zeitalter >= 12;
