@@ -139,7 +139,7 @@ bereit.then((e) => {
 // ---------- Auf den Startbildschirm ----------
 let einladung = null; addEventListener('beforeinstallprompt', (e) => { if (fassung !== 'web') return; e.preventDefault(); einladung = e; if (window.eternity) hinweise(); });
 function hinweise() {
-  if (alsApp || !finger || $('#apphinweis')) return; const d = el('div'); d.id = 'apphinweis';
+  if (alsApp || $('#apphinweis') || !finger && !(fassung === 'web' && einladung)) return; const d = el('div'); d.id = 'apphinweis';
   if (fassung === 'web' && apfel) {
     if (merke('eternity-hinweis') === 'weg') return; const zu = el('button', 'Verstanden'); zu.type = 'button'; zu.onclick = () => { merke('eternity-hinweis', 'weg'); d.remove(); };
     d.append(el('b', 'Als App spielen'), el('p', 'Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Danach startet Eternity im Vollbild und ohne Internet. Beginne deine Welt erst dort, denn das iPhone trennt den Speicher der App von dem in Safari.'), zu);

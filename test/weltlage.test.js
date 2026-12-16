@@ -129,3 +129,22 @@ test('Ein Ort, der ringsum am Wasser liegt, bekommt keine Mauer, aber auch keine
   const s = new Simulation(3), insel = { ...s.welt, meer: 0, h: () => -1, neigung: () => 0, drin: () => true }, o = { id: 1, x: 0, z: 0, r: 6 }, v = { haeuser: [{ id: 1, x: 1, z: 1, typ: 'huette', ort: 1 }], wege: [] };
   assert.ok(!zieheMauer(insel, o, v.haeuser, v, new Raster(s), 3));
 });
+
+test('Hungerjahr: Schwache sterben zuerst, das Volk überlebt, Regen und Segen beenden die Not', () => {
+  const basis = stand(2, 8).sichern(), not = (tat) => {
+    const s = Simulation.laden(basis), v = s.voelker.slice().sort((a, b) => b.pop - a.pop)[0], id = v.id, erst = [], da = s.wesen.filter((w) => w.volk === id), alle = da.length, alte = da.filter((w) => w.alter / w.maxAlter > 0.75).length, st = s.stirb.bind(s); let mager = 0;
+    s.stirb = (w, g) => { const vor = w.tot; st(w, g); if (g === 'hunger' && w.volk === id && w.tot && !vor) erst.push(w.alter / w.maxAlter); };
+    for (let i = 0; i < 400; i++) { const jahr = Math.floor((s.takt + 1) / 700); if (i === 0) { v.erntejahr = jahr; v.ernte = 0.1; v.mager = 0.9; v.nahrung = 0; if (tat) s.ereignis(tat, v.x, v.z); } v.erntejahr = jahr; if (!tat) v.nahrung = Math.min(v.nahrung, v.pop * 0.1); s.schritt(); mager = v.mager; }
+    return { tote: erst.length, alt: erst.filter((q) => q > 0.75).length, uebrig: s.wesen.filter((w) => w.volk === id).length, alle, alte, mager };
+  };
+  const ohne = not(null), regen = not('regen'), ernte = not('ernte');
+  assert.ok(ohne.tote >= 3, `nur ${ohne.tote} Hungertote`); assert.ok(ohne.tote < ohne.alle * 0.5, `${ohne.tote} von ${ohne.alle} verhungert`); assert.ok(ohne.alt / ohne.tote > ohne.alte / ohne.alle * 1.2, `Alte: ${ohne.alt} von ${ohne.tote} Toten, ${ohne.alte} von ${ohne.alle} Menschen`);
+  assert.ok(regen.mager < 0.5, `Regen: noch ${regen.mager}`); assert.equal(ernte.mager, 0); assert.ok(regen.tote < ohne.tote && ernte.tote <= regen.tote, JSON.stringify({ ohne, regen, ernte }));
+});
+
+test('Auch das letzte Volk kann aussterben: Danach richtet sich eine neue Menschheit auf und fängt von vorn an', () => {
+  const s = stand(2, 8), leute = () => s.wesen.filter((w) => w.volk >= 0 && !w.tot), alt = new Set(s.voelker.map((v) => v.id));
+  for (let k = 0; k < 30; k++) { for (const w of [...s.wesen, ...s.geboren]) if (w.volk >= 0 && !w.tot && alt.has(w.volk)) s.stirb(w, 'hunger'); s.schritt(); }
+  assert.ok(!s.voelker.some((v) => alt.has(v.id))); let n = 0; while (leute().length < 2 && n++ < 8000) s.schritt(); laufe(s, 20);
+  assert.ok(leute().length >= 2, 'niemand richtet sich auf'); assert.ok(s.voelker.every((v) => !alt.has(v.id) && !(v.stufe > 0)), 'das neue Volk kann schon alles'); assert.ok(s.chronik.some((c) => c.text.includes('Der letzte Mensch der Insel')) || n < 2, 'keine Chronikzeile'); Simulation.laden(s.sichern()).schritt();
+});

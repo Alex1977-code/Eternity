@@ -229,6 +229,7 @@ export class Simulation {
       this.schreibe(`Die ${v.name} sind erloschen. ${n > 3 ? `Ihre Häuser stehen leer${g ? `, und in den Ruinen spielen bald die Kinder der ${g.name}` : ''}.` : 'Nur eine kalte Feuerstelle ist geblieben.'}`, 'zorn');
       for (const o of this.voelker) { delete o.krieg[v.id]; delete o.beziehung[v.id]; }
     }
+    if (leer.length && !this.voelker.length) this.schreibe(this.ort === null ? 'Der letzte Mensch der Insel ist tot. Die Türen stehen offen, der Wind geht hinein. Im Gebüsch richtet sich etwas auf und schaut.' : 'Der letzte Mensch hier ist tot. Die Häuser gehören jetzt den Tieren.', 'zorn');
     if (this.nachlass?.length && this.voelker.length && this.voelker[0].orte?.length) { for (const v of this.nachlass) vererbe(this, v); this.nachlass = undefined; }
 
     // In der Ursuppe entsteht Leben auch von selbst

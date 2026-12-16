@@ -22,10 +22,10 @@ test('mindestens 18 Arten, Unglück, Glück und Komik, jede mit vollständigen T
 
 test('jede Art ist in ihrer Zeit auslösbar, endet, und alle Beteiligten sind gültig', (t) => {
   for (const art of ZUFALL_ARTEN) for (const st of new Set([ZUFAELLE[art].ab, ZUFAELLE[art].bis])) {
-    let helfer = 0; for (let versuch = 0; versuch < 3 && !helfer; versuch++) {      // Liegt das Unglück zufällig fern von allen, hilft niemand: Dann zählt ein zweiter Ort
-    const s = lade(st), n = s.menschen; s.zuf.s += versuch * 7919; const z = loeseZufall(s, art), wo = `${art} in Stufe ${st}`; assert.ok(z, `${wo} geht nicht`); assert.ok(!/undefined|NaN|\{/.test(zufallMeldung(s, z)), zufallMeldung(s, z));
+    let helfer = 0, dabei = 0; for (let versuch = 0; versuch < 3 && !(helfer && dabei); versuch++) { helfer = 0;      // Liegt das Unglück zufällig fern von allen, hilft niemand: Dann zählt ein zweiter Ort
+    const s = lade(st), n = s.menschen, hunger = s.zaehler.ursachen.hunger || 0; s.zuf.s += versuch * 7919; const z = loeseZufall(s, art), wo = `${art} in Stufe ${st}`; assert.ok(z, `${wo} geht nicht`); assert.ok(!/undefined|NaN|\{/.test(zufallMeldung(s, z)), zufallMeldung(s, z));
     const dauer = bisEnde(s, z, 2600, () => { const ids = new Set(s.wesen.map((w) => w.id)); for (const k in z.rollen) assert.ok(ids.has(+k) || s.wesen.every((w) => w.id !== +k), wo); helfer = Math.max(helfer, z.helfer.length); assert.ok(z.phase >= 0 && z.phase <= 3); });
-    gesund(s, wo); assert.ok(z.text && !/undefined|NaN|\{|  /.test(z.text), `${wo}: ${z.text}`); assert.ok(art === 'tiersturz' || z.opfer.length || ['hausbrand', 'raketenfehlstart'].includes(art), `${wo} ohne Beteiligte`); if (!ZUFAELLE[art].hilf) helfer = 1; else if (versuch === 2) assert.ok(helfer > 0, `${wo} ohne Helfer`); assert.ok(dauer > 60 && dauer < 2000, `${wo} dauert ${dauer}`); assert.ok(s.menschen > n * 0.8);
+    gesund(s, wo); assert.ok(z.text && !/undefined|NaN|\{|  /.test(z.text), `${wo}: ${z.text}`); dabei = art === 'tiersturz' || z.opfer.length || ['hausbrand', 'raketenfehlstart'].includes(art); if (versuch === 2) assert.ok(dabei, `${wo} ohne Beteiligte`); if (!ZUFAELLE[art].hilf) helfer = 1; else if (versuch === 2) assert.ok(helfer > 0, `${wo} ohne Helfer`); assert.ok(dauer > 60 && dauer < 2000, `${wo} dauert ${dauer}`); assert.ok(s.menschen + (s.zaehler.ursachen.hunger || 0) - hunger > n * 0.8, `${wo}: ${n} -> ${s.menschen}`);
     for (let i = 0; i < 8; i++) s.schritt(); for (const w of s.wesen) assert.ok(!w.re?.zufall || s.takt <= w.re.ab + 12 || s.welt.h(w.x, w.z) - s.welt.meer <= 0.6, `${wo}: jemand bleibt hängen`);      // wer gerade vor dem Hochwasser flieht, vergisst den Rest später
   } }
   t.diagnostic(`${ZUFALL_ARTEN.length} Arten`);

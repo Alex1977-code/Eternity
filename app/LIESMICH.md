@@ -34,7 +34,7 @@ Die App darf nur vibrieren. Auf das Internet kann sie gar nicht zugreifen.
 Apple erlaubt keine Apps aus eigener Hand ohne Entwicklerkonto. Deshalb läuft Eternity dort als Web-App. Dafür muss der Ordner `app/fertig/web` einmal unter einer **https-Adresse** liegen. Das WLAN zu Hause genügt nicht. Möglichkeiten sind zum Beispiel:
 
 - eigener Webspace: den Inhalt von `web` hochladen, auch in einen Unterordner
-- Dienste für einfache Webseiten wie GitHub Pages, Netlify oder Cloudflare Pages
+- Dienste für einfache Webseiten wie GitHub Pages, Netlify oder Cloudflare Pages (siehe unten)
 
 Wer die Adresse kennt, kann das Spiel dann öffnen. Deine Welt sieht niemand, sie liegt nur auf deinem Gerät. Das Bauen lädt nichts hoch, das entscheidest und machst du selbst.
 
@@ -45,6 +45,16 @@ Dann auf dem iPhone:
 3. Eternity über das neue Symbol starten und warten, bis im Menü unten „Spielt auch ohne Internet“ steht.
 
 Beginne deine Welt erst in der App vom Home-Bildschirm. Das iPhone trennt ihren Speicher von dem in Safari. Hörst du nichts, schau nach dem Stummschalter.
+
+### Mit Cloudflare: eine Adresse für iPhone, Android und Rechner
+
+1. Auf <https://dash.cloudflare.com> anmelden (ein kostenloses Konto genügt).
+2. „Workers & Pages“ öffnen, dort Pages wählen und Dateien direkt hochladen. Ein Name wie `eternity` ergibt die Adresse `eternity.pages.dev`, falls er noch frei ist.
+3. Den **Ordner** `app/fertig/web` in das Feld ziehen und veröffentlichen.
+
+Für eine neue Fassung neu bauen und den Ordner im **selben** Projekt noch einmal hochladen. Alle Geräte bieten dann „Neue Fassung laden“ an.
+
+Auf dem **Rechner** die Adresse in Chrome oder Edge öffnen und „Als App installieren“ anklicken. Eternity bekommt ein eigenes Fenster und ein Symbol im Startmenü und läuft ohne Internet. Die Sprach-KI gibt es nur in der Fassung mit „Eternity starten.bat“. Die Welten der beiden Fassungen sind getrennt, Abschnitt 5 zeigt, wie du sie mitnimmst.
 
 ## 4. Aktualisieren, ohne die Welt zu verlieren
 

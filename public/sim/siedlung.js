@@ -273,6 +273,12 @@ function zufahrt(sim, v, o, b) {
   const q = knoten(v, o, b), k = b.typ === 'hafen' ? -2.4 : 3.2, vx = b.x + Math.sin(b.rot) * k, vz = b.z + Math.cos(b.rot) * k; if (Math.hypot(vx - q[0], vz - q[1]) < 1.5 || sim.welt.h(vx, vz) < 0.4 || wegeGesamt(sim) > MAX_WEGE) return;
   const l = wegsuche(sim.welt, new Raster(sim), q[0], q[1], vx, vz, 0); if (l && l.length < 12) { baueWeg(sim, v, l, { ort: o.id }); stelleTore(sim); }
 }
+// Orte aus einer älteren Fassung kannten keine Straßen: Haus für Haus kommt ein Weg dazu, von der Mitte nach außen. o.nach merkt sich, wohin keiner führt, null heißt fertig
+function legeNach(sim, v, o) {
+  const l = v.haeuser.filter((b) => b.ort === o.id && !b.ruine && b.bau >= 1 && b.typ !== 'feld' && b.typ !== 'feuer' && !o.nach.includes(b.id)).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z) || a.id - b.id);
+  for (const b of l) { if (v.wege.some((s) => segAbstand(b.x, b.z, ...s.a, ...s.b) < 4.2)) continue; const n = v.wege.length; zufahrt(sim, v, o, b); if (v.wege.length === n) { o.nach.push(b.id); continue; } return; }
+  o.nach = null;
+}
 // Jeder Ort hängt am Wegenetz seines Volks
 function netze(sim, v) {
   const l = belebt(v); if (l.length < 2) return; const da = new Set([l[0].id]);
@@ -626,7 +632,8 @@ export function lebeSiedlung(sim, v, n) {
   }
   if (t % 3 === 0) auszug(sim, v, n);
   if (t % 5 === 1 && (st >= 1 && wachseZusammen(sim, v) || nachbarvolk(sim, v))) return;
-  if (t % 10 === 2) netze(sim, v);
+  if (t % 10 === 2) netze(sim, v); { const o = v.orte.find((q) => q.nach && !q.ruine); if (o) legeNach(sim, v, o); }
+  if (t % 60 === 18) for (const o of v.orte) if (o.nach === undefined && !o.ruine) { const n = v.haeuser.reduce((a, b) => a + (b.ort === o.id), 0); if (n >= 12 && v.wege.reduce((a, s) => a + (s.ort === o.id), 0) < n * 0.12) o.nach = []; }
   if (t % 10 === 4) { for (const o of v.orte) if (!o.ruine) mauern(sim, v, o); stelleTore(sim); }
   // Straßen werden mit der Zeit besser: ein Ort nach dem anderen zieht nach
   if (t % 10 === 6) { const o = v.orte.find((q) => !q.ruine && q.stufe !== st); if (o) { o.stufe = st; for (const s of v.wege) if (s.ort === o.id || s.zu?.includes(o.id)) s.stufe = Math.max(s.stufe, wegStufe(st, s.art)); sim.gebaeudeVersion++; } }

@@ -8,7 +8,7 @@ Doppelklick auf `Eternity starten.bat`. Der Browser öffnet sich mit <http://loc
 
 ### Als Handy-App
 
-`Eternity Handy-App bauen.bat` erzeugt eine Android-App, die ohne Rechner und ohne Internet läuft, und eine Web-App für das iPhone. Die Anleitung steht in [app/LIESMICH.md](app/LIESMICH.md).
+`Eternity Handy-App bauen.bat` erzeugt eine Android-App, die ohne Rechner und ohne Internet läuft, und eine Web-App für das iPhone. Die Web-App lässt sich auch am Rechner als eigenes Programm installieren, wenn sie unter einer https-Adresse liegt. Die Anleitung steht in [app/LIESMICH.md](app/LIESMICH.md).
 
 ### Im Browser des Handys
 
@@ -89,7 +89,7 @@ Die Geschichte endet nicht mit der Vollendung. Erst lernen die Maschinen, dann f
 
 Zwischen Landgang und Säugetieren liegt die Zeit der Dinosaurier: Aus Echsen werden über Generationen Riesen zu Land, in der Luft und im Meer, aus kleinen Raptoren die ersten Vögel. Ein Einschlag weit draußen im Meer beendet ihre Zeit. Vögel, Haie, Kraken, Quallen und Schildkröten überleben, und aus einer kleinen Pelztierlinie werden die Säugetiere, von denen einige als Wale ins Meer zurückgehen. Als Segen kannst du fertige Saurier später zurückholen, für Menschen sind sie dann Beute und Gefahr zugleich.
 
-Nahrung ist der Engpass. Sie kommt aus Sammeln, Jagd, Fischfang, Feldern und Vieh. Ernten schwanken von Jahr zu Jahr, Speicher helfen über schlechte Zeiten, einseitige Kost macht krank. Ab dem Ackerbau kommt immer mehr vom Feld und aus dem Stall, ab der Moderne auch aus dem Gewächshaus. Reicht es nicht für alle, entscheiden Ordnung und Gesetze, wer etwas bekommt.
+Nahrung ist der Engpass. Sie kommt aus Sammeln, Jagd, Fischfang, Feldern und Vieh. Ernten schwanken von Jahr zu Jahr, Speicher helfen über schlechte Zeiten, einseitige Kost macht krank. Ab dem Ackerbau kommt immer mehr vom Feld und aus dem Stall, ab der Moderne auch aus dem Gewächshaus. In Hungerjahren trägt das Feld kaum, das Wild zieht fort, und manchmal folgt ein zweites mageres Jahr. Dann sterben Menschen, zuerst die Alten und Kranken. Regen mildert die Not, Manna füllt die Vorräte, und eine reiche Ernte beendet das Hungerjahr. Hilft niemand, kann ein Volk ganz aussterben, auch das letzte der Insel. Dann wird es still, bis sich aus den Tieren eine neue Menschheit aufrichtet und die Ruinen findet. Reicht es nicht für alle, entscheiden Ordnung und Gesetze, wer etwas bekommt.
 
 Jedes Volk gründet mehrere Orte: Wen Neugier, Enge oder Hunger packt, der zieht mit Freunden los und sucht sich Ufer, Acker, Wald, Berg, Handelsweg oder heiligen Ort. Jeder Ort wächst nach eigenem Grundriss und behält seinen alten Kern. Nachbarorte können zu einer Stadt zusammenwachsen, ferne Orte selten eigenständig werden. Wer zu wenige ist, schließt sich den Nachbarn an. Erlischt ein Volk, stehen seine Häuser als Ruinen da.
 

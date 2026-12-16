@@ -229,7 +229,7 @@ export function begleite(sim, leute, H) {
     f.an = f.an.filter((i) => leute.get(i)); if (f.durch) { if (sim.takt >= f.ab + f.ganz) sim.fahrten.splice(sim.fahrten.indexOf(f), 1); continue; }
     if (sim.takt < f.ab) {
       // gang: wo sie zuletzt standen. Die Flucht vor dem steigenden Wasser gilt am Steg nicht
-      f.gang ||= {}; for (const i of f.an) { const w = leute.get(i), g = f.gang[i]; if (g) [w.x, w.z] = g; if (H.gehe(sim, w, f.steg[0] + (i % 3 - 1) * 0.5, f.steg[1] + (i % 2) * 0.5, 1)) { H.halte(sim, w, f.weg[0][0], f.weg[0][1]); if (!f.da.includes(i)) f.da.push(i); } else H.halte(sim, w, w.x + Math.cos(w.r), w.z + Math.sin(w.r)); f.gang[i] = [w.x, w.z]; }
+      f.gang ||= {}; f.da ||= []; for (const i of f.an) { const w = leute.get(i), g = f.gang[i]; if (g) [w.x, w.z] = g; if (H.gehe(sim, w, f.steg[0] + (i % 3 - 1) * 0.5, f.steg[1] + (i % 2) * 0.5, 1)) { H.halte(sim, w, f.weg[0][0], f.weg[0][1]); if (!f.da.includes(i)) f.da.push(i); } else H.halte(sim, w, w.x + Math.cos(w.r), w.z + Math.sin(w.r)); f.gang[i] = [w.x, w.z]; }
       if (f.da.length >= f.an.length && f.an.length && f.ab - sim.takt > 12) { f.ab = sim.takt + 12; } if (f.ab - sim.takt === 1 && MITTEL[f.art].wo === 'luft') { if (f.gv !== sim.gebaeudeVersion && steigflug(sim, f) === null) { sim.fahrten.splice(sim.fahrten.indexOf(f), 1); for (const i of f.an) { const w = leute.get(i); w.re = null; w.tat = -1; w.sagt = { text: 'Da steht jetzt ein Haus im Weg. Dann eben morgen.', bis: sim.takt + 60 }; } continue; } f.gv = sim.gebaeudeVersion; if (!luftFrei(sim, f, f.ab)) f.ab += 14; } continue;      // Start erst, wenn der Himmel auf der ganzen Reise frei ist
     }
     // Wer nicht da ist, bleibt zurück

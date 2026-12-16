@@ -260,12 +260,15 @@ function fliehe(sim, w) {
   return true;
 }
 
+const SPART = 0.5, HUNGERTOD = 0.03, MAGERKOST = 0.7;      // Wer kaum noch Kraft hat, verbraucht weniger. In mageren Jahren macht auch Selbstgesuchtes kaum satt
+// Alte, Kranke und, wo ungleich verteilt wird, Arme trifft es zuerst. Mit den Kindern teilen die Eltern das Letzte
+const schwach = (w, v) => (w.krank ? 2.5 : 1) * (w.alter > w.maxAlter * 0.75 ? 2.2 : w.alter < ERWACHSEN ? 0.2 : 0.6) * (1 + (v.ungleich || 0) * ((w.id * 13 % 100) < 35 ? -0.8 : 1.2));
 export function lebeMensch(sim, w) {
   const v = sim.volk(w.volk), r = sim.z;
   if (!v) { w.volk = -1; return; }
   w.alter += LEBENSTEMPO; w.drin = 0; alltag(sim, w); if (((sim.takt + w.id) & 3) === 0) tritHeraus(sim, w, 0.9);
   if (w.segen > 0) w.segen--;
-  w.e -= 0.0042 * sim.kaelte * verbrauch(w); if (w.linie === 1) { w.e = 1; w.krank = 0; if (sim.haupt.takt < sim.haupt.netzAusBis) { w.tempo = 0; w.betet = w.flieht = false; w.re = w.posse = null; return; } }
+  w.e -= 0.0042 * sim.kaelte * verbrauch(w) * (v.hungersnot && w.e < (w.alter < ERWACHSEN ? 0.4 : 0.22) ? SPART : 1); if (w.linie === 1) { w.e = 1; w.krank = 0; if (sim.haupt.takt < sim.haupt.netzAusBis) { w.tempo = 0; w.betet = w.flieht = false; w.re = w.posse = null; return; } }
   if (w.e < 0.6 && v.nahrung > 0.05 && bekommtEssen(sim, w, v)) { const t = Math.min(0.05, v.nahrung); v.nahrung -= t; w.e += t; }
   if (w.krank > 0) {
     const heil = ortVon(v, w.heim)?.gesund || 0; w.krank = Math.max(0, w.krank - 1 - heil * 0.5); if (!w.krank) w.gefeit = sim.takt + 1500;      // Überstanden: eine Zeit lang steckt man sich nicht wieder an
@@ -273,6 +276,8 @@ export function lebeMensch(sim, w) {
     sim.nachbarn(w.x, w.z, (o) => { if (!o.krank && o !== w && !(o.gefeit > sim.takt) && (o.x - w.x) ** 2 + (o.z - w.z) ** 2 < 6 && r.chance(kann(v, 'Medizin') ? 0.001 : 0.006)) o.krank = 220; }, 2.5);
   }
   if (sim.welt.h(w.x, w.z) < sim.welt.meer - 0.6 && !w.pfad?.[0]?.[2]) w.e -= 0.03;
+  // In der Hungersnot sterben zuerst die Schwachen. Das Volk schrumpft, bis es wieder reicht oder niemand mehr da ist. Auch das letzte Volk kann verhungern: Dann richtet sich irgendwann ein Tier neu auf
+  if (v.hungersnot && w.e < 0.55 && (sim.takt + w.id) % 10 === 0 && r.chance(HUNGERTOD * schwach(w, v) * (0.6 - w.e) * 2)) w.e = 0;
   if (w.e <= 0) { if (!w.krank && v.hungersnot) v.hungertote = (v.hungertote || 0) + 1; return sim.stirb(w, w.krank ? 'seuche' : 'hunger'); }
   if (w.alter > w.maxAlter * (kann(v, 'Medizin') ? 1.35 : 1)) return sim.stirb(w, 'alter');
 
@@ -310,7 +315,7 @@ export function lebeMensch(sim, w) {
     Wt.nahrung[zelle] -= m * Math.min(1, teil);
     const amWasser = Wt.h(w.x, w.z) - Wt.meer < 0.75 || fischt(w, v);
     liefere(v, amWasser ? 'fisch' : 'sammeln', (m * (1 + hirn) * (1.1 + st * 0.5) + 0.12) * gut * (amWasser ? 1.35 : 1));
-    w.e = Math.min(1, w.e + 0.2 * teil);
+    w.e = Math.min(1, w.e + 0.2 * teil * (1 - (v.mager || 0) * MAGERKOST));
     lohn = n.essen * 1.6 * klemme(m * 2, 0.25, 1);
   } else if (w.tat === 1) {
     const vh = vorhabenVon(sim, w), b = vh?.was === 'hausbau' && v.haeuser.find((h) => h.id === vh.haus && h.bau < 1 && !h.ruine) || baustelle(v, w);

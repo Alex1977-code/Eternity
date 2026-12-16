@@ -7,17 +7,21 @@ import { viehzucht, viehVon, JE_WEIDE } from './vieh.js';
 import { waehle, menschen } from './grammatik.js';
 // Meldungen zur Ernte in mehreren Fassungen (ohne sim.z gewählt, damit die Läufe bitgleich bleiben)
 const MISSERNTE = ['Missernte bei den {V}. Auf den Feldern steht kaum etwas.', 'Die {V} haben ein schlechtes Erntejahr: Die Halme sind dünn, die Scheunen leer.', 'Bei den {V} bleibt die Ernte aus. Man zählt die Körner einzeln.', 'Auf den Feldern der {V} wächst weniger, als man gesät hat.', 'Ein mageres Jahr für die {V}: Das Korn hat sich versteckt.', 'Die {V} blicken auf kahle Felder. Die Spatzen auch.', 'Missernte: Bei den {V} reicht es kaum für die Suppe.', 'Die Ernte der {V} fällt fast aus. Der Winter wird lang.', 'Die {V} ernten wenig. Der Bauer sagt, es lag am Wetter, der Wetterfrosch sagt: an ihm.', 'Bei den {V} bleiben die Körbe halb leer, und die Gesichter lang.', 'Dürre Halme und lange Gesichter bei den {V}: Das Jahr gibt wenig her.', 'Die {V} haben viel gesät und wenig geerntet. Man spricht von Pech.'];
+const HUNGERJAHR = ['Bei den {V} bleiben die Beeren aus, und das Wild ist fortgezogen.', 'Die {V} suchen den ganzen Tag und finden kaum Wurzeln.', 'Ein Hungerjahr für die {V}: Der Wald gibt nichts her.', 'Die Jäger der {V} kommen mit leeren Händen heim. Einer bringt einen Stein mit.', 'Die {V} haben alle Büsche abgesucht. Zweimal.', 'Das Wild der {V} ist klüger geworden oder weg.'];
 const REICHE_ERNTE = ['Die {V} bringen eine reiche Ernte ein.', 'Bei den {V} biegen sich die Halme: Es gibt Korn im Überfluss.', 'Die Scheunen der {V} platzen fast. Ein gutes Jahr.', 'Reiche Ernte bei den {V}: Selbst die Mäuse werden dick.', 'Die {V} ernten mehr, als sie essen können. Das gab es noch nie. Doch, zweimal.', 'Ein Erntejahr nach Wunsch bei den {V}: Alle Körbe sind voll.', 'Bei den {V} wird gefeiert: Das Feld hat geliefert.', 'Die {V} fahren die Ernte ein und kommen kaum hinterher.', 'Segen auf den Feldern der {V}: Wohin man sieht, steht Getreide.', 'Die {V} haben gut gesät und noch besser geerntet.', 'Bei den {V} klappern die Sensen von früh bis spät: Die Ernte ist üppig.', 'Ein volles Jahr für die {V}: Brot für alle, Kuchen für manche.'];
 
 export const QUELLEN = { sammeln: 'Gesammeltes', jagd: 'Wild', fisch: 'Fisch', feld: 'Getreide', vieh: 'Milch und Fleisch', technik: 'Ernte aus dem Gewächshaus' };
 const KNAPP = 0.44;    // Nahrung ist der Engpass: mehr macht satt und sorglos, weniger lässt jede Zivilisation verhungern
 const JAHR = 700;      // Takte von Ernte zu Ernte
 
+// Ein Hungerjahr trifft nicht nur das Feld: Wild zieht fort, Beeren verdorren, das Vieh gibt weniger. Am sichersten sind Fisch und Gewächshaus
+const ZWEITES = 0.25;      // um so viel schlimmer trifft es ein Volk im zweiten Hungerjahr, wenn die Speicher schon leer sind
+const ZEHRT = { sammeln: 1, jagd: 0.8, fisch: 0.35, feld: 0, vieh: 0.7, technik: 0 };
 export const vorratGrenze = (v) => (v.pop * 1.6 + 10) * (1 + 0.75 * (v.speicher || 0));
 const LEER = () => ({ sammeln: 0, jagd: 0, fisch: 0, feld: 0, vieh: 0, technik: 0 });
 // Wer Nahrung sucht, geht seit dem Ackerbau immer seltener in den Wald und immer öfter aufs Feld oder in den Stall. v.arbeit sagt, welcher Teil der Mühe wohin geht (bestelle)
 export function liefere(v, quelle, menge) {
-  menge *= KNAPP; const s = (v.speise ||= LEER()), a = quelle === 'sammeln' && v.arbeit; if (!a) { v.nahrung += menge; s[quelle] += menge; return; }
+  menge *= KNAPP * (v.mager ? 1 - v.mager * ZEHRT[quelle] : 1); const s = (v.speise ||= LEER()), a = quelle === 'sammeln' && v.arbeit; if (!a) { v.nahrung += menge; s[quelle] += menge; return; }
   for (const k in a) { const m = menge * a[k][0] * a[k][1]; v.nahrung += m; s[k] = (s[k] || 0) + m; }
 }
 // Welcher Teil der Nahrungssuche Feldarbeit und Viehzucht ist: Das wächst mit der Zeit, solange es genug Felder und Tiere dafür gibt. Auf dem Feld entscheidet die Ernte, im Stall das Futter, im Gewächshaus die Technik
@@ -36,9 +40,13 @@ export function ernaehrung(sim, v, st) {
   if (v.erntejahr !== jahr) {
     const erst = v.erntejahr === undefined; v.erntejahr = jahr; const schwank = 0.62 * (1 - st * 0.075); v.ernte = klemme(1 + z.normal() * schwank * 0.62, 0.22, 1.75) * (1 - 0.25 * sim.erwaermung);
     // Dürre, Schädlinge, Hagel: manche Jahre fallen fast ganz aus
-    if (!erst && z.chance(0.2 * (1 - st * 0.05))) v.ernte = 0.08 + z.zahl() * 0.22;
+    // v.mager: wie schwer das Hungerjahr ist. Manchmal folgt ein zweites. Je weiter die Technik, desto besser kommt man durch
+    const schlimm = !erst && z.chance(v.mager ? 0.45 : 0.28 * (1 - st * 0.05)); if (schlimm) v.ernte = 0.08 + z.zahl() * 0.22; v.mager = schlimm ? Math.min(0.97, (0.7 + z.zahl() * 0.2) * (1 - st * 0.09) + (v.mager ? ZWEITES : 0)) : 0;
+    if (schlimm && felder <= 1) sim.schreibe(waehle(HUNGERJAHR, sim.saat, v.id, jahr).replace('{V}', v.name), 'zorn');
     if (!erst && felder > 1) { if (v.ernte < 0.55) sim.schreibe(waehle(MISSERNTE, sim.saat, v.id, jahr).replace('{V}', v.name), 'zorn'); else if (v.ernte > 1.45) { sim.schreibe(waehle(REICHE_ERNTE, sim.saat, v.id, jahr).replace('{V}', v.name), 'segen'); erfahrenAlle(sim, v, 'ernte', 0.5); v.stimmung = klemme(v.stimmung + 0.08); } }
   }
+  // Deine Hilfe zählt: Eine gesegnete Ernte beendet das Hungerjahr, Regen mildert es
+  if (v.mager) v.mager = v.ernte >= 1.3 ? 0 : sim.effekte.some((e) => e.typ === 'regen') ? Math.max(0, v.mager - 0.02) : v.mager;
   const saison = 1 + (0.75 - st * 0.08) * Math.sin((sim.takt / JAHR) * 6.2832);
   bestelle(sim, v, st, felder, herde, saison); liefere(v, 'feld', feldertrag(v, felder) * 0.165 * (1 + st * 0.45) * sim.wuchs * saison * (v.ernte ?? 1) * staat(v).nahrung * gesetz(v, 'nahrung'));
   liefere(v, 'vieh', (Math.min(vieh, 4) + Math.max(0, vieh - 4) * 0.25) * 0.14 * (1 + st * 0.32) * (0.45 + 0.55 * Math.min(1, sim.wuchs)));
@@ -51,7 +59,7 @@ export function ernaehrung(sim, v, st) {
   if (v.vielfalt < 0.3 && z.chance(0.012)) { const l = sim.wesen.filter((w) => w.volk === v.id && !w.krank && w.linie !== 1 && !w.tot); if (l.length) { z.wahl(l).krank = 130; if (!(sim.takt < v.mangelGemeldet)) { v.mangelGemeldet = sim.takt + 2500; sim.schreibe(`Bei den ${v.name} gibt es immer nur dasselbe zu essen. Die ersten werden davon krank.`, ''); } } }
   // Hungersnot: wenn über längere Zeit fast nichts da ist
   const leer = v.nahrung < v.pop * 0.12; v.leerSeit = leer ? (v.leerSeit || 0) + 10 : Math.max(0, (v.leerSeit || 0) - 20);
-  if (!v.hungersnot && v.leerSeit > 70) { v.hungersnot = true; v.hungertote = 0; v.hungerAb = sim.takt; if (!(sim.takt < v.notGemeldet)) { v.notGemeldet = sim.takt + 900; sim.schreibe(`Hungersnot! Die ${v.name} haben nichts mehr zu essen.`, 'zorn'); } }
+  if (!v.hungersnot && v.leerSeit > 70) { v.hungersnot = true; v.hungertote = 0; v.hungerAb = sim.takt; v.hungerPop = v.pop; if (!(sim.takt < v.notGemeldet)) { v.notGemeldet = sim.takt + 900; sim.schreibe(`Hungersnot! Die ${v.name} haben nichts mehr zu essen.`, 'zorn'); } }
   if (v.hungersnot) {
     v.stimmung = klemme(v.stimmung - 0.006); v.rueckhalt = klemme((v.rueckhalt ?? 0.6) - 0.004);
     if (v.leerSeit === 0) { v.hungersnot = false; erfahrenAlle(sim, v, 'hunger', klemme((sim.takt - v.hungerAb) / 400)); if (sim.takt - v.hungerAb > 150 || v.hungertote) sim.schreibe(`Die Hungersnot der ${v.name} ist vorbei.${v.hungertote ? ` Sie hat ${menschen(v.hungertote, 'dat')} das Leben gekostet.` : ''}`, 'segen'); }
