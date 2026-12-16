@@ -1,0 +1,188 @@
+@font-face { font-family: 'Alegreya'; src: url(fonts/alegreya-latin-wght-normal.woff2) format('woff2'); font-weight: 400 900; }
+@font-face { font-family: 'Alegreya'; src: url(fonts/alegreya-latin-wght-italic.woff2) format('woff2'); font-weight: 400 900; font-style: italic; }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-400-normal.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-500-normal.woff2) format('woff2'); font-weight: 500; }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-700-normal.woff2) format('woff2'); font-weight: 700; }
+
+:root {
+  color-scheme: dark;
+  --tiefe: #0b1a20; --flaeche: rgb(11 26 32 / .86); --feld: rgb(255 244 220 / .07); --linie: rgb(255 244 220 / .16);
+  --text: #f4ecdb; --leise: #b9bfb6; --segen: #8fd0b4; --zorn: #f08a5d; --gold: #eec987;
+  --rund: 5px; --abstand: 16px;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: #04070a; color: var(--text); font: 400 16px/1.35 'Alegreya Sans', sans-serif; }
+h1, h2, h3 { font-family: 'Alegreya', serif; font-weight: 600; line-height: 1.1; }
+h3 { font-size: 18px; }
+button, input, select { font: inherit; color: inherit; }
+button, .knopf { background: var(--feld); border: 1px solid var(--linie); border-radius: var(--rund); padding: 5px 11px; cursor: pointer; transition: background .12s, border-color .12s; white-space: nowrap; }
+button:hover, .knopf:hover { background: rgb(255 244 220 / .17); }
+button[aria-pressed=true] { background: var(--text); color: var(--tiefe); border-color: var(--text); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#flaeche:focus-visible { outline: none; }
+button.haupt { background: var(--gold); border-color: var(--gold); color: #231705; font-weight: 700; }
+button.haupt:hover { background: #f8dca6; }
+button.gefahr { border-color: var(--zorn); color: var(--zorn); }
+#flaeche { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#flaeche:active { cursor: grabbing; }
+body.zielen #flaeche { cursor: crosshair; }
+
+/* Titel */
+#start { position: fixed; left: clamp(24px, 8vw, 130px); bottom: clamp(40px, 13vh, 140px); max-width: 480px; transition: opacity .7s; text-shadow: 0 1px 24px rgb(0 0 0 / .8); }
+#start h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 500; letter-spacing: -.025em; line-height: .9; margin-left: -.04em; }
+#start > p { font: italic 400 clamp(19px, 2vw, 25px)/1.3 'Alegreya', serif; margin: 16px 0 26px; }
+#start #laden { font: 400 15px 'Alegreya Sans'; color: var(--leise); margin: 16px 0 0; min-height: 1.4em; }
+.startknoepfe { display: flex; flex-wrap: wrap; gap: 12px; }
+.startknoepfe button { font-size: 18px; padding: 11px 20px; }
+#weiter:not([hidden]) + #neu { background: rgb(11 26 32 / .6); color: var(--text); border-color: var(--linie); }
+body:not(.titel) #start { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
+#spiel { position: fixed; inset: 0; pointer-events: none; transition: opacity 1s 1.2s; }
+#spiel > * { pointer-events: auto; }
+body.titel #spiel { opacity: 0; visibility: hidden; }
+
+/* Zeit */
+#zeit { position: absolute; left: var(--abstand); top: var(--abstand); width: 326px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 11px 14px 10px; }
+#zeitalter { font-size: 38px; } #zeitalter.lang { font-size: 31px; }
+#lage, #naechstes { font-variant-numeric: tabular-nums; }
+#lage { white-space: pre-line; } #figuren { font-size: 14px; color: var(--leise); line-height: 1.2; } #figuren:empty { display: none; }
+#naechstes { font-size: 15px; line-height: 1.2; min-height: 2.4em; }
+#strahl { list-style: none; display: flex; gap: 3px; padding: 0; margin: 9px 0 6px; pointer-events: auto; }
+#strahl li { flex: 1; height: 7px; background: rgb(255 244 220 / .25); position: relative; overflow: hidden; }
+#strahl li::after { content: ''; position: absolute; inset: 0; background: var(--gold); transform-origin: left; transform: scaleX(var(--voll, 0)); transition: transform .5s; }
+
+/* Steuerung */
+#steuer { position: absolute; right: var(--abstand); top: var(--abstand); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.gruppe { display: flex; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); overflow: hidden; }
+.gruppe button { border: 0; border-radius: 0; background: none; padding: 7px 12px; }
+.gruppe button + button { border-left: 1px solid var(--linie); }
+.gruppe button[aria-pressed=true] { background: var(--text); }
+.gruppe button:hover:not([aria-pressed=true]) { background: rgb(255 244 220 / .14); }
+.gruppe button:focus-visible { outline-offset: -3px; }
+
+/* Ereignisse */
+#maechte { position: absolute; left: var(--abstand); top: var(--zeitunten, 244px); width: 326px; max-height: calc(100vh - var(--zeitunten, 244px) - 20px); overflow-y: auto; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 11px; scrollbar-width: thin; }
+#maechte h3 { margin: 0 0 7px 3px; }
+#maechte h3.segen { color: var(--segen); } #maechte h3.zorn { color: var(--zorn); margin-top: 13px; }
+.kacheln { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
+.kacheln button { display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-color: transparent; text-align: left; line-height: 1.05; min-height: 36px; white-space: normal; position: relative; overflow: hidden; font-size: 15px; }
+.kacheln svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.segen svg { color: var(--segen); } .zorn svg { color: var(--zorn); }
+.kacheln button::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left; transform: scaleX(var(--rest, 0)); background: currentColor; }
+.kacheln button[aria-pressed=true] svg { color: inherit; }
+#orte { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+.ort { position: absolute; left: 0; top: 0; pointer-events: auto; background: rgb(9 20 26 / .72); border: 0; border-left: 4px solid var(--f, var(--text)); border-radius: 3px; padding: 2px 8px 3px; display: grid; text-align: left; line-height: 1.12; } .ort b { font-weight: 500; } .ort span { font-size: 14px; color: var(--leise); } .ort.krieg span { color: var(--zorn); } .ort:hover { background: rgb(9 20 26 / .95); }
+#region header { display: flex; align-items: baseline; gap: 8px; } #region h3 { margin: 0; font-size: 21px; } #region header button { margin-left: auto; padding: 0 8px; } #region p { margin: 5px 0 9px; } #region .balken { grid-template-columns: 104px 1fr; margin-top: 3px; }
+#namen { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+.name { position: absolute; left: 0; top: 0; pointer-events: auto; border: 0; background: rgb(9 20 26 / .74); border-radius: 3px; padding: 1px 7px 2px; font: 500 14px/1.15 'Alegreya Sans'; color: var(--gold); white-space: nowrap; } .name em { font-style: normal; color: #dcdccf; } .name:hover { background: var(--tiefe); }
+#gedanken { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+.gedanke { position: absolute; left: 0; top: 0; max-width: 220px; background: rgb(250 243 228 / .94); color: #2a2013; border-radius: 9px; padding: 4px 10px 5px; font: 500 15px/1.2 'Alegreya Sans'; opacity: 0; transition: opacity .35s; text-align: center; text-wrap: balance; }
+.gedanke.rede { font: italic 500 16px/1.2 'Alegreya', serif; } .gedanke.da { opacity: 1; }
+.gedanke::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: inherit; transform: translateX(-50%) rotate(45deg); z-index: -1; }
+#ziel, #meldung { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); background: var(--text); color: var(--tiefe); padding: 8px 15px; border-radius: var(--rund); font-weight: 500; pointer-events: none; max-width: 420px; text-align: center; }
+#meldung { top: 132px; opacity: 0; transition: opacity .3s; } #meldung.da { opacity: 1; }
+
+/* Rechte Seite */
+#rechts { position: absolute; right: var(--abstand); top: 66px; bottom: 20px; width: 306px; display: flex; flex-direction: column; gap: 10px; pointer-events: none !important; }
+#rechts > section, .gebet { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--rund); padding: 12px 14px; pointer-events: auto; }
+#rechts h3 { margin-bottom: 8px; }
+#gebete { display: grid; gap: 8px; } #gebete:empty { display: none; }
+.gebet { background: #f1e5c9; color: #2a2013; border-color: #f1e5c9; animation: auf .4s; }
+.gebet q { display: block; font: italic 500 18px/1.25 'Alegreya', serif; quotes: none; }
+.gebet div { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 7px; font-size: 15px; }
+.gebet button { background: #2a2013; color: #f8eed8; border-color: #2a2013; } .gebet button:hover { background: #4a3920; } .gebet .knoepfe { display: flex; gap: 5px; flex: none; } .gebet button.ab { background: none; color: #2a2013; } .gebet button.ab:hover { background: rgb(42 32 19 / .14); }
+@keyframes auf { from { opacity: 0; transform: translateY(-8px); } }
+#chronik { flex: 0 1 auto; min-height: 110px; display: flex; flex-direction: column; overflow: hidden; }
+#chronik ol { list-style: none; padding: 0; overflow-y: auto; scrollbar-width: thin; display: grid; gap: 8px; align-content: start; }
+#chronik li { display: grid; gap: 0; line-height: 1.25; }
+#chronik time { font-size: 14px; color: var(--leise); font-variant-numeric: tabular-nums; }
+#chronik .zeit { font-family: 'Alegreya', serif; font-size: 18px; } #chronik .segen { color: #b4e2cf; } #chronik .zorn { color: #f7ac8a; } #chronik .art { color: #d9d3a0; }
+#voelker > div { display: grid; gap: 11px; }
+.volk { display: grid; gap: 3px; text-align: left; border: 0; background: none; padding: 0; width: 100%; white-space: normal; }
+.volk:hover { background: none; } .volk:hover b { text-decoration: underline; }
+.volk span:first-child { display: flex; align-items: baseline; gap: 7px; } .volk b { font-size: 17px; }
+.volk i { width: 11px; height: 11px; border-radius: 50%; flex: none; align-self: center; }
+.volk em { font-style: normal; margin-left: auto; color: var(--leise); font-size: 15px; }
+.balken { display: grid; grid-template-columns: 66px 1fr; align-items: center; gap: 8px; font-size: 14px; color: var(--leise); line-height: 1.15; }
+.balken u { display: block; height: 5px; background: rgb(255 244 220 / .15); } .balken u::after { content: ''; display: block; height: 100%; width: calc(var(--w) * 1%); background: var(--f, var(--text)); }
+.krieg { color: var(--zorn); font-size: 15px; } .bild { font-size: 15px; color: var(--gold); } .ordnung { font-size: 15px; color: var(--leise); margin-top: -3px; }
+#laut { width: 220px; vertical-align: middle; margin-left: 10px; accent-color: var(--gold); padding: 0; }
+#steckbrief header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; } #steckbrief h3 { margin: 0; font-size: 21px; } #steckbrief header button { margin-left: auto; padding: 0 8px; }
+#steckbrief p { font-size: 15px; } #steckbrief canvas { width: 100%; height: 134px; display: block; margin: 8px 0 3px; }
+#steckbrief { overflow-y: auto; scrollbar-width: thin; flex: 0 1 auto; } #steckbrief .denkt-er { font: italic 500 18px/1.25 'Alegreya', serif; color: var(--gold); margin-top: 5px; } #steckbrief .denkt-er:empty { display: none; }
+#steckbrief .erinnerung { display: grid; gap: 4px; margin-bottom: 10px; } #steckbrief .erinnerung:empty { display: none; } #steckbrief .erinnerung p { font: italic 400 16px/1.25 'Alegreya', serif; }
+#steckbrief .gene { display: grid; gap: 2px; margin: 7px 0 9px; } #steckbrief .gene .balken { grid-template-columns: 104px 1fr; }
+
+.reiter { display: flex; gap: 4px; margin-bottom: 9px; } .reiter button { flex: 1; padding: 4px 8px; background: none; } .reiter button[aria-pressed=true] { background: var(--text); color: var(--tiefe); } .reiter[hidden] { display: none; }
+#voelker { overflow-y: auto; scrollbar-width: thin; flex: 0 0 auto; max-height: 52%; min-height: 150px; }
+.person { display: grid; gap: 1px; text-align: left; border: 0; background: none; padding: 0; width: 100%; white-space: normal; line-height: 1.2; } .person:hover { background: none; } .person:hover b { text-decoration: underline; }
+.person span:first-child { display: flex; align-items: baseline; gap: 7px; } .person i { width: 11px; height: 11px; border-radius: 50%; flex: none; align-self: center; } .person b { font-size: 17px; } .person em { font-style: normal; margin-left: auto; color: var(--leise); font-size: 14px; text-align: right; }
+.person small { font-size: 15px; color: var(--leise); }
+#steckbrief .char { display: grid; gap: 5px; margin: 8px 0 4px; } #steckbrief .char:empty { display: none; } #steckbrief .char b { font-size: 15px; margin-top: 4px; } #steckbrief .char .balken { grid-template-columns: 104px 1fr; }
+#steckbrief .bez { display: flex; flex-wrap: wrap; gap: 4px; } #steckbrief .bez button { padding: 2px 8px; font-size: 14px; } #steckbrief .bez .gut { color: var(--segen); } #steckbrief .bez .schlecht { color: var(--zorn); }
+#steckbrief .tagebuch { display: grid; gap: 4px; } #steckbrief .tagebuch p { font: italic 400 16px/1.25 'Alegreya', serif; }
+#denkenzeile[hidden] { display: none; } #denken { accent-color: var(--gold); margin-right: 6px; }
+
+/* Sprechen */
+#rede { position: absolute; left: 358px; right: 338px; bottom: 20px; display: grid; justify-items: center; gap: 12px; pointer-events: none !important; }
+#gespraech { max-width: min(640px, 100%); display: grid; gap: 5px; text-align: center; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 11px 20px 12px; transition: opacity 1.5s; }
+#gespraech:empty { display: none; } #gespraech.alt { opacity: 0; }
+#gespraech p { font: 500 23px/1.25 'Alegreya', serif; animation: auf .4s; text-wrap: balance; }
+#gespraech p.gott { font-size: 18px; font-style: italic; color: var(--gold); }
+#gespraech small { display: block; font: 500 15px 'Alegreya Sans'; color: #dcdccf; margin-top: 2px; }
+.denkt::after { content: ' …'; }
+#sprechen { width: min(640px, 100%); display: flex; gap: 6px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 6px; pointer-events: auto; }
+#sprechen:focus-within { border-color: var(--gold); }
+#wort { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 7px 10px; font: 400 20px 'Alegreya', serif; } #wort::placeholder { color: var(--leise); opacity: 1; font-style: italic; }
+#an { display: flex; align-items: center; gap: 4px; background: var(--feld); border-radius: 4px; padding: 0 3px 0 10px; white-space: nowrap; } #an button { border: 0; background: none; padding: 2px 7px; }
+
+/* Menü */
+dialog { margin: auto; width: min(590px, calc(100vw - 32px)); max-height: 88vh; border: 1px solid var(--linie); border-radius: 8px; background: #10232b; color: var(--text); padding: 24px 26px; }
+dialog::backdrop { background: rgb(2 6 9 / .6); }
+dialog h2 { font-size: 29px; margin-bottom: 14px; } dialog section { padding: 14px 0; border-top: 1px solid var(--linie); display: grid; gap: 9px; } dialog h3 { font-size: 20px; }
+dialog select { background: var(--tiefe); border: 1px solid var(--linie); border-radius: var(--rund); padding: 7px 9px; margin-left: 8px; max-width: 100%; } .reihe { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog form { text-align: right; } #kistatus:empty { display: none; }
+
+
+/* Stammbaum */
+#stammbaum { width: min(940px, calc(100vw - 32px)); height: min(820px, 88vh); padding: 18px 20px; } #stammbaum[open] { display: flex; flex-direction: column; gap: 10px; }
+#stammbaum form { display: flex; justify-content: space-between; align-items: center; text-align: left; } #stammbaum h2 { margin: 0; }
+.baum { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--linie); border-width: 1px 0; } .baum canvas { display: block; width: 100%; cursor: pointer; } .baum canvas:focus-visible { outline-offset: -2px; }
+.artinfo { min-height: 92px; display: grid; gap: 5px; align-content: start; justify-items: start; } .artinfo h3 { font-size: 21px; }
+#steckbrief .gene.maschine .balken:nth-child(n+7) { display: none; } #steckbrief .stamm { padding: 2px 8px; font-size: 14px; margin: 2px 0 6px; }
+
+@media (max-width: 1190px) { #steuer { left: 352px; } #rechts { top: 104px; } }
+@media (max-width: 1080px) {
+  #zeit { width: 232px; } #steuer { left: 260px; gap: 6px; } #rechts { width: 250px; top: 104px; } #rede { left: 256px; right: 274px; } #maechte { width: 232px; } .kacheln { grid-template-columns: 1fr; } #zurerde { display: none; }
+}
+#leiste { display: none; } #qr { width: 210px; height: 210px; border-radius: 6px; image-rendering: pixelated; }
+
+/* ---------- Handy: Welt im Vollbild, Bedienung am Daumen ---------- */
+body.handy { --abstand: 8px; --unten: env(safe-area-inset-bottom, 0px); --oben: env(safe-area-inset-top, 0px); --links: env(safe-area-inset-left, 0px); --rechts: env(safe-area-inset-right, 0px); overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.handy input { user-select: text; -webkit-user-select: text; }
+.handy #start { left: 22px; right: 22px; bottom: calc(34px + var(--unten)); } .handy #start h1 { font-size: clamp(58px, 19vw, 96px); } .handy .startknoepfe button { min-height: 48px; }
+.handy #zeit { left: calc(8px + var(--links)); top: calc(8px + var(--oben)); width: auto; max-width: min(64vw, 320px); padding: 6px 11px 7px; pointer-events: none; }
+.handy #zeitalter, .handy #zeitalter.lang { font-size: 23px; } .handy #lage { font-size: 13.5px; line-height: 1.22; } .handy #figuren, .handy #naechstes { display: none; } .handy #strahl { margin: 5px 0 0; gap: 2px; } .handy #strahl li { height: 4px; }
+.handy #steuer { left: 0; right: 0; top: auto; bottom: calc(112px + var(--unten)); padding: 0 calc(8px + var(--links)); flex-wrap: nowrap; justify-content: flex-start; gap: 7px; overflow-x: auto; scrollbar-width: none; } .handy #steuer::-webkit-scrollbar { display: none; }
+.handy .gruppe { flex: none; } .handy .gruppe button { min-height: 38px; padding: 6px 13px; }
+.handy #rede { z-index: 4; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); bottom: calc(62px + var(--unten)); gap: 52px; } .handy #rede { grid-template-columns: minmax(0, 1fr); } .handy #sprechen { width: 100%; padding: 3px; } .handy #wort { width: 0; font-size: 17px; padding: 6px 9px; } .handy #sprechen button.haupt { min-height: 38px; }
+.handy #gespraech { padding: 9px 14px; } .handy #gespraech p { font-size: 18px; } .handy #gespraech p.gott { font-size: 15px; } .handy #gespraech small { font-size: 13px; }
+.handy #leiste { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; padding: 0 var(--rechts) var(--unten) var(--links); background: rgb(9 21 27 / .96); border-top: 1px solid var(--linie); z-index: 6; }
+.handy #leiste button { display: grid; justify-items: center; gap: 1px; min-height: 55px; align-content: center; border: 0; border-radius: 0; background: none; padding: 4px 0; font-size: 12.5px; line-height: 1.1; color: var(--leise); } .handy #leiste svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .handy #leiste button[aria-pressed=true] { color: var(--gold); background: rgb(255 244 220 / .08); }
+/* Blätter, die von unten hereinkommen */
+.handy #rechts { position: static; } .handy #maechte, .handy #rechts > section { display: none; position: fixed; left: 0; right: 0; top: auto; bottom: calc(55px + var(--unten)); width: auto; max-height: 47vh; max-height: 47dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; border-width: 1px 0 0; border-radius: 14px 14px 0 0; padding: 13px 14px 14px; background: rgb(11 26 32 / .97); z-index: 5; animation: hoch .22s ease-out; }
+@keyframes hoch { from { transform: translateY(26px); opacity: 0; } }
+.handy[data-blatt=segen] #maechte, .handy[data-blatt=zorn] #maechte, .handy[data-blatt=voelker] #voelker, .handy[data-blatt=leute] #voelker { display: block; } .handy[data-blatt=chronik] #chronik { display: flex; } .handy #steckbrief:not([hidden]), .handy #region:not([hidden]) { display: block; }
+.handy[data-blatt=segen] #maechte .zorn, .handy[data-blatt=zorn] #maechte .segen { display: none; } .handy #maechte h3 { display: none; } .handy .reiter { display: none; }
+.handy .kacheln { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; } .handy .kacheln button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 68px; text-align: center; font-size: 14px; background: var(--feld); } .handy .kacheln svg { width: 26px; height: 26px; }
+.handy #gebete { position: fixed; left: calc(8px + var(--links)); right: calc(8px + var(--rechts)); top: calc(96px + var(--oben)); pointer-events: none; } .handy .gebet { pointer-events: auto; padding: 8px 11px; } .handy .gebet + .gebet { display: none; } .handy .gebet q { font-size: 16px; } .handy .gebet button { min-height: 36px; } .handy[data-blatt] #gebete, .handy.einzeln #gebete { display: none; }
+.handy.einzeln #rede, .handy.einzeln #steuer, .handy[data-blatt] #steuer, .handy[data-blatt] #rede { display: none; } .handy.einzeln.spricht #rede { display: grid; bottom: calc(62px + var(--unten)); } .handy.einzeln.spricht #steckbrief { display: none; }
+.handy #steckbrief .stamm { min-height: 38px; padding: 4px 12px; } .handy #steckbrief > button:not(.stamm) { width: 100%; min-height: 44px; background: var(--gold); color: #231705; font-weight: 700; border-color: var(--gold); position: sticky; bottom: 0; } .handy #steckbrief header button, .handy #region header button { min-width: 42px; min-height: 38px; } .handy #steckbrief { max-height: 56vh; max-height: 56dvh; }
+.handy .volk, .handy .person { padding: 5px 0; } .handy .name { font-size: 13px; } .handy #ziel { top: calc(100px + var(--oben)); width: max-content; max-width: 88vw; } .handy #meldung { top: calc(150px + var(--oben)); width: max-content; max-width: 88vw; } .handy dialog { padding: 18px 16px; max-height: 92dvh; } .handy #stammbaum { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(10px + var(--oben)) calc(12px + var(--rechts)) calc(12px + var(--unten)) calc(12px + var(--links)); } .handy #stammbaum h2 { font-size: 23px; } .handy #stammbaum button { min-height: 42px; } .handy .artinfo { min-height: 118px; }
+@media (orientation: landscape) {
+  .handy #maechte, .handy #rechts > section, .handy #steckbrief { left: auto; width: min(400px, 48vw); top: 0; max-height: none; border-width: 0 0 0 1px; border-radius: 0; padding-right: calc(14px + var(--rechts)); padding-top: calc(12px + var(--oben)); }
+  .handy #leiste button { min-height: 42px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 7px; } .handy #maechte, .handy #rechts > section { bottom: calc(42px + var(--unten)); } .handy #rede { right: auto; width: min(430px, 50vw); bottom: calc(48px + var(--unten)); } .handy #steuer { left: auto; right: var(--rechts); top: calc(8px + var(--oben)); bottom: auto; max-width: 56vw; } .handy #gebete { left: auto; width: 300px; top: calc(56px + var(--oben)); }
+  .handy[data-blatt] #rede { display: grid; }
+  .handy #stammbaum[open] { display: grid; grid-template-columns: minmax(0, 1fr) 250px; grid-template-rows: auto minmax(0, 1fr); } .handy #stammbaum form { grid-column: 1 / -1; } .handy .baum { height: 100%; } .handy .artinfo { overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01s !important; } }

@@ -1,0 +1,13 @@
+# Eigene Welten und Schlüssel bleiben auf dem Rechner
+stand/
+Spielstand/
+.claude/
+node_modules/
+orchestrator/
+*.log
+# Handy-App: Signaturschlüssel und Bauergebnisse
+app/schluessel/
+app/fertig/
+*.apk
+*.keystore
+*.jks

@@ -1,0 +1,9 @@
+{
+  "name": "eternity",
+  "version": "1.0.0",
+  "description": "Eine Insel, erste Zellen und du als Gott",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node server.mjs --oeffnen", "test": "node --test \"test/*.test.js\"" },
+  "engines": { "node": ">=20" }
+}

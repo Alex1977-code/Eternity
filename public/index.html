@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#04070a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="eternity.webmanifest">
+<link rel="apple-touch-icon" href="img/symbol.png">
+<title>Eternity</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23134a5c'/%3E%3Cpath d='M7 18q4-7 9-5t9 5q-4 4-9 4t-9-4' fill='%23e9c98b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stil.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body class="titel">
+<canvas id="flaeche" aria-label="Die Erde mit deiner Insel" tabindex="0"></canvas>
+
+<main id="start">
+  <h1>Eternity</h1>
+  <p>Eine Insel. Siebzig Zellen. Und du.</p>
+  <div class="startknoepfe">
+    <button id="weiter" class="haupt" hidden>Welt fortsetzen</button>
+    <button id="neu" class="haupt">Neue Welt erschaffen</button>
+    <button id="vomrechner" hidden>Welt vom Rechner holen</button>
+  </div>
+  <p id="laden" role="status">Die Erde wird geladen …</p>
+</main>
+
+<div id="spiel" inert>
+  <header id="zeit">
+    <h2 id="zeitalter">Einzeller</h2>
+    <p id="lage"></p>
+    <p id="figuren"></p>
+    <ol id="strahl" aria-label="Zeitalter"></ol>
+    <p id="naechstes"></p>
+  </header>
+
+  <nav id="steuer" aria-label="Steuerung">
+    <div class="gruppe" id="tempo" role="group" aria-label="Zeitraffer"></div>
+    <div class="gruppe">
+      <button id="sonne" title="Tag und Nacht laufen lassen oder anhalten"></button>
+      <button id="tonknopf" title="Klang an oder aus"></button>
+      <button id="zurinsel" title="Zurück zur Insel (Pos1)">Zur Insel</button>
+      <button id="zurerde" title="Die ganze Erde sehen">Zur Erde</button>
+      <button id="karte" aria-pressed="false" title="Reiche und Grenzen auf der Erde zeigen" hidden>Reiche</button>
+      <button id="stammbaumknopf" title="Welche Arten entstanden und welche verschwanden" aria-haspopup="dialog" hidden>Stammbaum</button>
+      <button id="menueknopf" title="Einstellungen" aria-haspopup="dialog">Menü</button>
+    </div>
+  </nav>
+
+  <section id="maechte" aria-label="Ereignisse auslösen"></section>
+
+  <aside id="rechts">
+    <div id="gebete" aria-live="polite"></div>
+    <section id="steckbrief" hidden></section>
+    <section id="region" hidden></section>
+    <section id="voelker" hidden><h3>Völker</h3><nav class="reiter" aria-label="Völker oder Charaktere"><button type="button" aria-pressed="true">Völker</button><button type="button" aria-pressed="false">Charaktere</button></nav><div></div></section>
+    <section id="chronik"><h3>Chronik</h3><ol></ol></section>
+  </aside>
+
+  <section id="rede" aria-label="Mit den Bewohnern sprechen">
+    <div id="gespraech" aria-live="polite"></div>
+    <form id="sprechen">
+      <span id="an" hidden></span>
+      <input id="wort" autocomplete="off" maxlength="300" placeholder="Sprich zu ihnen …" aria-label="Deine Worte an die Bewohner">
+      <button class="haupt" type="submit">Sprechen</button>
+    </form>
+  </section>
+  <nav id="leiste" aria-label="Bereiche">
+    <button type="button" data-blatt="segen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2"/></svg>Segen</button>
+    <button type="button" data-blatt="zorn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13.5h6L10 22l9-12.5h-6.5Z"/></svg>Gewalten</button>
+    <button type="button" data-blatt="voelker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10l5-4 5 4v10M13 20V13l4-3 4 3v7M2 20h20M7 20v-5h2v5"/></svg>Völker</button>
+    <button type="button" data-blatt="leute"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7"/></svg>Menschen</button>
+    <button type="button" data-blatt="chronik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3ZM9 9h6M9 13h6"/></svg>Chronik</button>
+  </nav>
+  <div id="orte"></div>
+  <div id="namen"></div>
+  <div id="gedanken" aria-hidden="true"></div>
+  <div id="ziel" hidden></div>
+  <div id="meldung" role="status"></div>
+</div>
+
+<dialog id="stammbaum" aria-labelledby="stammbaumtitel">
+  <form method="dialog"><h2 id="stammbaumtitel">Stammbaum des Lebens</h2><button>Schließen</button></form>
+  <div class="baum"><canvas tabindex="0" role="img"></canvas></div>
+  <div class="artinfo" aria-live="polite"></div>
+</dialog>
+
+<dialog id="menue">
+  <h2>Einstellungen</h2>
+  <section>
+    <h3>Sprach-KI</h3>
+    <p>Ohne Sprach-KI antworten die Bewohner mit festen Sätzen. Mit LM Studio formuliert ein Modell auf deinem PC jede Antwort neu, passend zu Zeitalter und Lage.</p>
+    <label>Modell <select id="modell"><option value="">Aus</option></select></label>
+    <p id="kistatus"></p>
+    <label id="denkenzeile"><input type="checkbox" id="denken"> Charaktere denken mit der Sprach-KI nach und entscheiden selbst</label>
+  </section>
+  <section>
+    <h3>Grafik</h3>
+    <label>Stufe <select id="grafik"></select></label>
+    <p id="grafikinfo">Automatisch wählt die schönste Darstellung, die dein Gerät flüssig schafft. Eine Änderung speichert die Welt und lädt die Seite neu.</p>
+  </section>
+  <section id="handyteil">
+    <h3>Handy und Rechner</h3>
+    <p id="netzinfo"></p>
+    <canvas id="qr" hidden aria-label="QR-Code mit der Adresse für das Handy"></canvas>
+    <div class="reihe"><button id="bereitstellen">Welt auf dem Rechner ablegen</button><button id="holen">Welt vom Rechner holen</button><button id="vollbild">Vollbild</button></div>
+  </section>
+  <section>
+    <h3>Klang</h3>
+    <label>Lautstärke <input type="range" id="laut" min="0" max="100" step="1"></label>
+    <p>Brandung, Wind, Vögel, Regen, Feuer, Stimmen und Gesang richten sich danach, wo du gerade hinsiehst. Hörst du nichts, prüfe die Lautstärke von Windows und des Browser-Tabs.</p>
+  </section>
+  <section>
+    <h3>Welt</h3>
+    <p id="weltinfo"></p>
+    <div class="reihe">
+      <button id="sichern">Jetzt speichern</button>
+      <button id="export">Als Datei sichern</button>
+      <label class="knopf">Datei laden <input type="file" id="import" accept=".json" hidden></label>
+      <button id="neuanfang" class="gefahr">Neue Welt beginnen</button>
+    </div>
+  </section>
+  <section>
+    <h3>Bedienung</h3>
+    <p>Ziehen verschiebt, rechte Maustaste dreht, Mausrad zoomt bis ins All. Tasten: WASD bewegen, Q und E drehen, Leertaste hält die Zeit an, Enter zum Sprechen. Ein Klick auf ein Wesen zeigt sein Gehirn.</p>
+    <p>Auf dem Handy: ein Finger verschiebt, zwei Finger zoomen und drehen. Beide Finger hoch oder runter neigt den Blick. Tippe auf ein Wesen, um es kennenzulernen.</p>
+  </section>
+  <form method="dialog"><button class="haupt">Schließen</button></form>
+</dialog>
+<script type="module" src="haupt.js"></script>
+</body>
+</html>

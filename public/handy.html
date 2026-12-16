@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eternity auf dem Handy</title>
+<link rel="stylesheet" href="stil.css">
+<style>
+  html, body { overflow: auto; }
+  main { min-height: 100%; display: grid; grid-template-columns: auto minmax(0, 420px); gap: 48px; align-content: center; justify-content: center; align-items: center; padding: 40px 24px; }
+  canvas { width: min(340px, 80vw); height: auto; border-radius: 8px; image-rendering: pixelated; background: #fff; }
+  h1 { font-size: 44px; font-weight: 500; margin-bottom: 18px; } ol { padding-left: 22px; display: grid; gap: 10px; font-size: 18px; } #url { overflow-wrap: anywhere; color: var(--gold); margin: 20px 0 24px; } a.haupt { display: inline-block; background: var(--gold); color: #231705; font-weight: 700; padding: 11px 20px; border-radius: 5px; text-decoration: none; }
+  @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 28px; } }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="qr" aria-label="QR-Code mit der Adresse für das Handy"></canvas>
+  <div>
+    <h1>Eternity auf dem Handy</h1>
+    <ol>
+      <li>Verbinde das Handy mit demselben WLAN wie diesen Rechner.</li>
+      <li>Scanne den Code mit der Kamera und öffne den Link.</li>
+      <li>Im Browser-Menü „Zum Startbildschirm“ wählen, dann startet es wie eine App.</li>
+    </ol>
+    <p id="url"></p>
+    <a class="haupt" id="hier" href="/">Hier am Rechner spielen</a>
+  </div>
+</main>
+<script type="module">
+  import { malQr } from './ui/qr.js';
+  const d = await fetch('/api/netz').then((r) => r.json()).catch(() => ({})), da = d.url && malQr(document.querySelector('#qr'), d.url);
+  document.querySelector('#qr').hidden = !da; document.querySelector('#url').textContent = da ? d.url : 'Keine Verbindung zum Heimnetz gefunden. Prüfe das WLAN und starte „Eternity mit Handy starten“ noch einmal.'; if (d.rechner) document.querySelector('#hier').href = d.rechner;
+</script>
+</body>
+</html>
