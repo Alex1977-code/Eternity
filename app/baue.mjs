@@ -1,5 +1,6 @@
-// Baut aus public/ die Handy-Apps: app/fertig/Eternity.apk (Android) und app/fertig/web/ (iPhone und jedes andere Gerät).
-// Aufruf: node app/baue.mjs            beides
+// Baut aus public/ die Apps: app/fertig/Eternity.exe (Windows), app/fertig/Eternity.apk (Android) und app/fertig/web/ (iPhone und jedes andere Gerät).
+// Aufruf: node app/baue.mjs            alle drei, die Exe nur unter Windows
+//         node app/baue.mjs --exe      nur das Windows-Programm
 //         node app/baue.mjs --web      nur die Web-App (braucht nur Node)
 //         node app/baue.mjs --apk      nur Android
 // Kein Gradle, keine Downloads: Es genügen Android-Werkzeuge und ein JDK, wie sie Unity oder Android Studio mitbringen.
@@ -42,7 +43,7 @@ export function fuerAlte(p, text) {
 
 // Eine Fassung zusammenstellen: alle Dateien aus public/, dazu die Kennung aus der Prüfsumme des ganzen Inhalts
 export function stelleZusammen(art, jetzt = new Date()) {
-  const weg = new Set([...NUR_RECHNER, ...(art === 'app' ? NUR_WEB : [])]), inhalt = new Map(dateien(PUBLIC).filter((p) => !weg.has(p) && p !== 'symbol/quelle.txt').map((p) => { const b = readFileSync(join(PUBLIC, p)); return [p, /\.(js|html)$/.test(p) ? Buffer.from(fuerAlte(p, b.toString('utf8'))) : b]; }));
+  const weg = new Set([...NUR_RECHNER, ...(art === 'web' ? [] : NUR_WEB)]), inhalt = new Map(dateien(PUBLIC).filter((p) => !weg.has(p) && p !== 'symbol/quelle.txt').map((p) => { const b = readFileSync(join(PUBLIC, p)); return [p, /\.(js|html)$/.test(p) ? Buffer.from(fuerAlte(p, b.toString('utf8'))) : b]; }));
   for (const p of ['index.html', 'haupt.js', 'app.js', 'app.css', 'sim/simulation.js', 'vendor/three.module.js', 'foto/natur.bin', 'img/earth-blue-marble.jpg']) if (!inhalt.has(p)) throw new Fehler(`public/${p} fehlt. Ohne diese Datei läuft Eternity nicht.`);
   const h = createHash('sha256'); for (const [p, b] of inhalt) if (p !== 'sw.js') h.update(`${p}\0${summe(b)}\n`); const kurz = h.digest('hex').slice(0, 8), tag = datum(jetzt), kennung = `${tag} (${kurz})`;
   const seite = inhalt.get('index.html').toString('utf8'); if (!/<meta charset="utf-8">/i.test(seite)) throw new Fehler('In public/index.html fehlt die Zeile <meta charset="utf-8">, hinter die die Kennung der Fassung gehört.');
@@ -146,12 +147,38 @@ export function pruefeApk(apk, W, soll) {
   return { unter, info, rechte, inhalt: z };
 }
 
+// ---------- Windows ----------
+// Ein Fensterprogramm aus app/windows/Eternity.cs, übersetzt mit dem C#-Übersetzer von Windows. Die Spieldateien stecken als ein Paket darin: Länge des Verzeichnisses, Verzeichnis, Dateien.
+// Die drei Bausteine von WebView2 (Microsoft, frei weiterzugeben) bringen Office, Visual Studio und viele andere Programme mit. Wer sie selbst hat, legt sie in app/windows/webview2/
+const PROG = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
+function webview2() {
+  const wo = [join(APP, 'windows/webview2'), ...PROG.flatMap((p) => [join(p, 'Microsoft Office/root/Office16/ADDINS/Microsoft Power Query for Excel Integrated/bin'), ...['BuildTools', 'Community', 'Professional', 'Enterprise'].map((v) => join(p, `Microsoft Visual Studio/2022/${v}/Common7/IDE/CommonExtensions/Microsoft/Markdown`)), ...unter(p), ...unter(p).flatMap(unter)])];
+  for (const o of wo) { const l = [join(o, 'runtimes/win-x64/native/WebView2Loader.dll'), join(o, 'WebView2Loader.dll')].find((d) => existsSync(d) && istX64(d)), [k, f] = ['Core', 'WinForms'].map((n) => join(o, `Microsoft.Web.WebView2.${n}.dll`)); if (l && existsSync(k) && existsSync(f)) return { 'WebView2Loader.dll': l, 'Microsoft.Web.WebView2.Core.dll': k, 'Microsoft.Web.WebView2.WinForms.dll': f }; }
+  throw new Fehler('Für das Windows-Programm fehlen die Bausteine von WebView2 (Microsoft.Web.WebView2.Core.dll, .WinForms.dll und WebView2Loader.dll). Sie stecken im kostenlosen Paket „Microsoft.Web.WebView2“ von nuget.org. Lege sie in app/windows/webview2/.');
+}
+const istX64 = (p) => { const b = readFileSync(p); return b.readUInt16LE(b.readUInt32LE(0x3c) + 4) === 0x8664; };
+// Symboldatei aus mehreren PNG-Größen
+function ico(bild) { const l = [16, 32, 48, 256].map((k) => [k, symbol(bild, k, 1)]), kopf = Buffer.alloc(6 + 16 * l.length); kopf.writeUInt16LE(1, 2); kopf.writeUInt16LE(l.length, 4); let ab = kopf.length; l.forEach(([k, b], i) => { const o = 6 + i * 16; kopf[o] = kopf[o + 1] = k % 256; kopf.writeUInt16LE(1, o + 4); kopf.writeUInt16LE(32, o + 6); kopf.writeUInt32LE(b.length, o + 8); kopf.writeUInt32LE(ab, o + 12); ab += b.length; }); return Buffer.concat([kopf, ...l.map(([, b]) => b)]); }
+export function packe(inhalt) { let ab = 0; const v = Buffer.from([...inhalt].map(([p, b]) => { const z = `${p}\t${ab}\t${b.length}`; ab += b.length; return z; }).join('\n')), n = Buffer.alloc(4); n.writeInt32LE(v.length); return Buffer.concat([n, v, ...inhalt.values()]); }
+export function baueExe(jetzt, bild) {
+  if (process.platform !== 'win32') throw new Fehler('Das Windows-Programm lässt sich nur unter Windows bauen.'); const csc = join(process.env.WINDIR || 'C:/Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'); if (!existsSync(csc)) throw new Fehler(`Der C#-Übersetzer fehlt: ${csc}`);
+  const W = webview2(), { inhalt, kennung } = stelleZusammen('windows', jetzt), T = mkdtempSync(join(tmpdir(), 'eternity-exe-')), t = (n) => join(T, n), ziel = join(FERTIG, 'Eternity.exe'), nr = `${jetzt.getFullYear()}.${jetzt.getMonth() + 1}.${jetzt.getDate()}.${jetzt.getHours() * 60 + jetzt.getMinutes()}`;
+  try {
+    lege(t('inhalt'), packe(inhalt)); lege(t('e.ico'), ico(bild)); lege(t('e.cs'), readFileSync(join(APP, 'windows/Eternity.cs'), 'utf8').replace(/Version\("1\.0\.0\.0"\)/g, `Version("${nr}")`));
+    const dll = Object.entries(W), bezug = ['System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Net.Http.dll', 'System.Web.Extensions.dll'];
+    lauf(csc, ['/nologo', '/codepage:65001', '/target:winexe', '/optimize+', '/platform:x64', `/out:${t('Eternity.exe')}`, `/win32icon:${t('e.ico')}`, `/win32manifest:${join(APP, 'windows/Eternity.manifest')}`, `/resource:${t('inhalt')},inhalt`, ...dll.map(([n, p]) => `/resource:${p},${n}`), ...dll.slice(1).map(([, p]) => `/reference:${p}`), ...bezug.map((b) => `/reference:${b}`), t('e.cs')], 'Das Übersetzen des Windows-Programms');
+    mkdirSync(FERTIG, { recursive: true }); try { rmSync(ziel, { force: true }); writeFileSync(ziel, readFileSync(t('Eternity.exe'))); } catch (e) { throw new Fehler(`${ziel} lässt sich nicht ersetzen (${e.code}). Schließe Eternity und baue noch einmal.`); }
+    return { ziel, kennung, groesse: statSync(ziel).size, nr };
+  } finally { rmSync(T, { recursive: true, force: true, maxRetries: 5 }); }
+}
+
 // ---------- Ablauf ----------
 const mb = (n) => `${(n / 1048576).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const nur = process.argv.slice(2), alles = !nur.includes('--web') && !nur.includes('--apk'), t0 = performance.now(), jetzt = new Date(); let schlecht = false;
+  const nur = process.argv.slice(2), alles = !['--web', '--apk', '--exe'].some((n) => nur.includes(n)), t0 = performance.now(), jetzt = new Date(); let schlecht = false;
   const tu = (f) => { try { f(); } catch (e) { schlecht = true; console.error(`\nFEHLER: ${e instanceof Fehler ? e.message : e.stack}`); } };
-  tu(() => symbole());
+  let bild; tu(() => { bild = symbole(); });
+  if (nur.includes('--exe') || alles && process.platform === 'win32') tu(() => { const r = baueExe(jetzt, bild); console.log(`Windows-App fertig: ${r.ziel}\n                    ${mb(r.groesse)}, Fassung ${r.kennung}, ab Windows 10`); });
   if (alles || nur.includes('--web')) tu(() => { const r = baueWeb(jetzt); console.log(`Web-App fertig:     ${r.ziel}\n                    ${r.zahl} Dateien, ${mb(r.groesse)}, Fassung ${r.kennung}`); });
   if (alles || nur.includes('--apk')) tu(() => { const r = baueApk(jetzt); console.log(`Android-App fertig: ${r.apk}\n                    ${mb(r.groesse)}, Fassung ${r.kennung}, Nummer ${r.code}, ab Android 8, Unterschrift und Inhalt geprüft`); if (r.neu) console.log(`\nWICHTIG: In ${SCHLUESSEL} liegt jetzt dein Signaturschlüssel.\nLege eine Kopie des Ordners an einen sicheren Ort. Ohne ihn gibt es keine Updates über die vorhandene App.`); });
   console.log(`\n${schlecht ? 'Nicht alles hat geklappt.' : 'Fertig.'} Dauer ${((performance.now() - t0) / 1000).toFixed(1)} s`); process.exitCode = schlecht ? 1 : 0;

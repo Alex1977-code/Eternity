@@ -6,6 +6,10 @@ Eine Insel im Atlantik, auf einem Erdball aus echten NASA-Satellitenbildern. In 
 
 Doppelklick auf `Eternity starten.bat`. Der Browser öffnet sich mit <http://localhost:4242>. Gebraucht wird nur [Node.js](https://nodejs.org) ab Version 20, keine Installation, kein Internet. Zum Beenden das schwarze Fenster schließen.
 
+### Als Programm
+
+`Eternity.exe` hat ein eigenes Fenster und braucht weder Browser noch Node.js. `node app/baue.mjs --exe` baut sie nach `app/fertig/`.
+
 ### Als Handy-App
 
 `Eternity Handy-App bauen.bat` erzeugt eine Android-App, die ohne Rechner und ohne Internet läuft, und eine Web-App für das iPhone. Die Web-App lässt sich auch am Rechner als eigenes Programm installieren, wenn sie unter einer https-Adresse liegt. Die Anleitung steht in [app/LIESMICH.md](app/LIESMICH.md).

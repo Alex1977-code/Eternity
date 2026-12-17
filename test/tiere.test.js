@@ -107,3 +107,9 @@ test('in keiner Programmzeile ist Code hinter einem Kommentar verschluckt', asyn
   const { readdirSync, readFileSync } = await import('node:fs'), ordner = (u) => readdirSync(u, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? (f.name === 'vendor' ? [] : ordner(new URL(`${f.name}/`, u))) : /\.js$/.test(f.name) ? [new URL(f.name, u)] : []));
   for (const u of ordner(new URL('../public/', import.meta.url))) readFileSync(u, 'utf8').split('\n').forEach((z, i) => { const m = z.match(/\S.*?(?<![:'"`\\/])\/\/ (.*)$/); if (m) assert.doesNotMatch(m[1], /;\s*(return|const|let|if|for)\b|\w\.\w+ [+*-]?= [\w'"[{(].*;|\)\s*;\s*\w+\(/, `${u.pathname.split('/').slice(-2).join('/')}:${i + 1}`); });
 });
+
+test('Bei Hochwasser schwimmen Landtiere und Vieh ans Trockene, statt sich auf der Stelle zu drehen', () => {
+  const s = new Simulation(2); while (s.hoechstes < 9 || s.wesen.filter((w) => w.volk < 0 && w.form === 4).length < 20) s.schritt(); s.ereignis('flut', 0, 0); for (let i = 0; i < 60; i++) s.schritt();
+  let n = 0, kreisel = 0; for (let b = 0; b < 8; b++) { const A = new Map(s.wesen.filter((w) => w.volk < 0 && w.form === 4 && !w.art).map((w) => [w.id, { x: w.x, z: w.z, r: w.r, s: 0 }])); for (let i = 0; i < 40; i++) { s.schritt(); for (const w of s.wesen) { const a = A.get(w.id); if (a) { a.s += Math.abs(Math.atan2(Math.sin(w.r - a.r), Math.cos(w.r - a.r))); a.r = w.r; } } } for (const w of s.wesen) { const a = A.get(w.id); if (!a || s.welt.h(w.x, w.z) > s.welt.meer - 0.3) continue; n++; if (a.s > 7 && Math.hypot(w.x - a.x, w.z - a.z) < 1) kreisel++; } }
+  assert.ok(n === 0 || kreisel / n < 0.12, `${kreisel} von ${n} kreiseln im Wasser`);
+});

@@ -66,3 +66,8 @@ test('Feldfrüchte haben genug Halme und bleiben im Budget, nah wie fern', async
 test('Porträtfassung: feiner als die nahe, gleiche Farbzonen, keine ungültigen Zahlen', async () => {
   const M = await import('../public/welt/menschen.js'); for (const t of ['gewand', 'hemd', 'pulli']) { const p = M.tracht(t, 'P'), n = M.tracht(t, 0), a = p.index.count / 3, b = n.index.count / 3; assert.ok(a > b * 1.15 && a < 34000, `${t}: ${a} zu ${b}`); for (const k in p.attributes) assert.ok(p.attributes[k].array.every(Number.isFinite), `${t} ${k}`); }
 });
+
+test('Verschattung und Bildpuffer sind bei krummen Auflösungen gleich groß, sonst läuft ein Strich durch die Bildmitte', async () => {
+  const { Schatten } = await import('../public/welt/bildwerk.js'), THREE = await import('three');
+  for (const [b, h] of [[1921.15, 1080.648], [2401.15, 1350.648], [1599.6, 900.9], [2560, 964]]) { const s = new Schatten(new THREE.PerspectiveCamera(), 1); s.setSize(b, h); assert.deepEqual([s.ziel.width, s.ziel.height], [Math.floor(b), Math.floor(h)]); assert.equal(s.u.uPx.value.y, 1 / Math.floor(h)); }
+});

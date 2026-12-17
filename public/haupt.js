@@ -632,4 +632,4 @@ const entsteht = (x) => { $('#vorhang i').style.setProperty('--w', x); $('#vorha
 // Für Tests und Neugierige in der Konsole
 window.eternity = { ki, regler, GUETE, charaktere, zuPerson, get denkt() { return denkt; }, get sim() { return sim; }, get haupt() { return haupt; }, orte, reise, besuche, ladeStand, sichern, blick, erde, effekte, U, renderer, setzeWelt, oberflaeche, Simulation, film(sek) { for (let t = 0; t < sek; t += 1 / 30) male(1 / 30); zuletzt = performance.now(); }, vor(n) { for (let i = 0; i < n; i++) sim.schritt(); sim.signale.length = 0; oberflaeche(); } };
 window.eternity.chor = chor; Object.assign(window.eternity, { zufall, zufallInfo, wesen, bauten, insel, kamera, szene, male });
-Object.assign(window.eternity, { wille, macht, takt, shader, freierWinkel });
+Object.assign(window.eternity, { wille, macht, takt, shader, freierWinkel, verschattung });

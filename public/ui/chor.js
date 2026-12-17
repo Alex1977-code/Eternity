@@ -64,7 +64,7 @@ export const vokalPaar = (v) => (v === 'ei' ? ['a', 'i'] : v === 'au' ? ['a', 'u
 const KONS = (s, hinten) => { const m = hinten ? /(sch|ch|pf|ts|[ptkbdgszfhxß])$/.exec(s) : /^(sch|ch|pf|[ptkbdgszfvhxßc])/.exec(s); return m ? m[1] : ''; };
 
 // ---------- Die Szene: ein Auftritt ----------
-export function hallImpuls(c, sek = 3.8, seed = 7) {
+export function hallImpuls(c, sek = 2.1, seed = 7) {      // feierlich, aber kein Kirchenschiff
   const n = Math.floor(c.sampleRate * sek), ir = c.createBuffer(2, n, c.sampleRate), r = prng(seed);
   for (let q = 0; q < 2; q++) { const d = ir.getChannelData(q); let tp = 0; for (let i = 0; i < n; i++) { const x = i / n, hell = 0.55 * (1 - x) ** 2 + 0.06; tp += hell * ((r() * 2 - 1) - tp); d[i] = tp * Math.exp(-x * 6.2) * (i < 900 ? i / 900 : 1) * 1.6; } }
   return ir;
@@ -79,7 +79,7 @@ export class Szene {
     { const pre = c.createGain(); pre.gain.value = 1 / 2.2; const sh = c.createWaveShaper(), cu = new Float32Array(4097); for (let i = 0; i < cu.length; i++) { const x = 2.2 * (i / 2048 - 1), b = Math.abs(x); cu[i] = Math.sign(x) * (b < 0.6 ? b : 0.6 + 0.37 * Math.tanh((b - 0.6) / 0.37)); } sh.curve = cu; sh.oversample = '2x'; this.bus.connect(pre).connect(sh).connect(this.fade); }                     // Lautstärke nach Entfernung
     this.sum = c.createGain(); this.sum.gain.value = 1.25; const t = c.createBiquadFilter(); t.type = 'lowshelf'; t.frequency.value = 220; t.gain.value = -2; this.sum.connect(t).connect(this.bus);
     this.chorBus = c.createGain(); this.chorBus.gain.value = p.nurMelodie ? 0 : 2; this.chorBus.connect(this.sum);
-    if (p.hall) { const s = c.createGain(); s.gain.value = 0.55; this.sum.connect(s); let k = p.halle; if (k) k.disconnect(); else { k = c.createConvolver(); k.buffer = p.hall; } const w = c.createGain(); w.gain.value = 0.9; s.connect(k).connect(w).connect(this.bus); }
+    if (p.hall) { const s = c.createGain(); s.gain.value = 0.55; this.sum.connect(s); let k = p.halle; if (k) k.disconnect(); else { k = c.createConvolver(); k.buffer = p.hall; } const w = c.createGain(); w.gain.value = 0.5; s.connect(k).connect(w).connect(this.bus); }
     this.rausch = c.createBuffer(1, c.sampleRate, c.sampleRate); { const d = this.rausch.getChannelData(0), r = prng(5); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
     this.orgelWelle = c.createPeriodicWave(new Float32Array(8), new Float32Array([0, 1, 0.5, 0.33, 0.28, 0.12, 0.1, 0.06]));
     if (this.rez.echo) { const dl = c.createDelay(2), fb = c.createGain(), lp = c.createBiquadFilter(); dl.delayTime.value = Math.min(1.9, (p.beat || 0.57) * 0.75); fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 2200; this.echo = c.createGain(); this.echo.connect(dl); dl.connect(lp); lp.connect(fb).connect(dl); lp.connect(this.sum); }

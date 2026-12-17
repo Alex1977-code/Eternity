@@ -1,4 +1,8 @@
-# Eternity auf dem Handy
+# Eternity als App
+
+Für den **Windows-Rechner** gibt es `Eternity.exe`: ein Programm mit eigenem Fenster, ohne Browser und ohne Installation. Doppelklick genügt. F11 schaltet auf Vollbild, beim Schließen wird gespeichert. Die Sprach-KI über LM Studio geht auch hier. Die Welten liegen in `%LOCALAPPDATA%\Eternity`, ein Austausch der Exe lässt sie unberührt. Gibst du die Exe weiter, warnt Windows beim ersten Start vor einem unbekannten Herausgeber: „Weitere Informationen“, dann „Trotzdem ausführen“. Gebaut wird sie unter Windows mit `node app/baue.mjs --exe`.
+
+Der Rest dieser Anleitung gilt für das Handy.
 
 Es gibt zwei Wege: eine richtige Android-App und eine Web-App für das iPhone. Die Web-App läuft auch auf jedem anderen Gerät.
 Beide spielen ohne Rechner und ohne Internet. Alles bleibt auf dem Handy, es wird nichts verschickt.
@@ -7,6 +11,7 @@ Beide spielen ohne Rechner und ohne Internet. Alles bleibt auf dem Handy, es wir
 
 Doppelklick auf **Eternity Handy-App bauen.bat**. Das dauert unter einer Minute. Danach liegt in `app/fertig/`:
 
+- `Eternity.exe` für Windows 10 und 11
 - `Eternity.apk` für Android (ab Android 8)
 - `web` für das iPhone und alle anderen Geräte
 
@@ -79,5 +84,5 @@ Sprach-KI und der Austausch über den QR-Code brauchen den Rechner und fehlen de
 
 ## Für Neugierige
 
-`node app/baue.mjs --web` baut nur die Web-App, `--apk` nur Android. `node --test test/app.test.js` prüft beides.
+`node app/baue.mjs --web` baut nur die Web-App, `--apk` nur Android, `--exe` nur Windows. `node --test test/app.test.js` prüft beides.
 Der Offline-Speicher der Web-App ist auf dem eigenen Rechner absichtlich aus. Zum Ausprobieren hilft `?sw=an` hinter der Adresse, `?sw=aus` schaltet ihn ab.

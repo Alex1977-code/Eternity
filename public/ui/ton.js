@@ -9,21 +9,21 @@ export class Ton {
     this.uhr = { vogel: 2, moewe: 5, feuer: 0, hammer: 1, tier: 6, stimme: 0 };
   }
   // Browser erlauben Ton erst nach einem Klick, deshalb startet alles hier
-  start() {
-    if (this.c) { wecke(this.an); return; }
-    const c = this.c = kontext(); if (!c) return; wecke(this.an);
+  start() { if (this.c) { wecke(this.an); return; } const c = kontext(); if (!c) return; wecke(this.an); this.baue(c); }
+  baue(c) {
+    this.c = c;
     this.aus = c.createGain(); this.aus.gain.value = this.an ? this.laut : 0;
     const k = c.createDynamicsCompressor(); k.threshold.value = -16; k.ratio.value = 5; k.attack.value = 0.004; k.release.value = 0.3;
     this.mess = c.createAnalyser(); this.mess.fftSize = 2048;
     this.aus.connect(k).connect(this.mess).connect(c.destination);
-    // Hall: gibt Donner, Stimme und Gesang Raum
-    const n = c.sampleRate * 3.2, ir = c.createBuffer(2, n, c.sampleRate); for (let q = 0; q < 2; q++) { const d = ir.getChannelData(q); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
-    this.hall = c.createConvolver(); this.hall.buffer = ir; const hg = c.createGain(); hg.gain.value = 0.5; this.hall.connect(hg).connect(this.aus);
-    this.weiss = this._puffer((d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
-    this.braun = this._puffer((d) => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < d.length; i++) d[i] /= m; });
+    // Hall: ein kurzer, dunkler Nachklang wie im Freien, keine Kirche. Die Höhen verklingen zuerst
+    const n = Math.round(c.sampleRate * 1.3), ir = c.createBuffer(2, n, c.sampleRate); for (let q = 0; q < 2; q++) { const d = ir.getChannelData(q); let l = 0; for (let i = 0; i < n; i++) { const x = i / n; l += ((Math.random() * 2 - 1) - l) * (0.62 - 0.52 * Math.min(1, x * 2.5)); d[i] = l * Math.pow(1 - x, 4.5); } }
+    this.hall = c.createConvolver(); this.hall.buffer = ir; const hg = c.createGain(); hg.gain.value = 0.2; this.hall.connect(hg).connect(this.aus);
+    this.weiss = this._puffer(11, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
+    this.braun = this._puffer(19, (d) => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < d.length; i++) d[i] /= m; });
     // Dauerklänge, deren Stärke der Ort bestimmt
     const L = this.lagen = {};
-    const lage = (name, puffer, typ, f, q = 0.7) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = puffer; s.loop = true; s.playbackRate.value = zuf(0.92, 1.06); b.type = typ; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.aus); s.start(0, zuf(0, 4)); L[name] = { g, b, s }; return L[name]; };
+    const lage = (name, puffer, typ, f, q = 0.7) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = puffer; s.loop = true; s.playbackRate.value = zuf(0.92, 1.06); b.type = typ; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.aus); s.start(0, zuf(0, puffer.duration)); L[name] = { g, b, s }; return L[name]; };
     const schwelle = (l, hz, tiefe, fx = 0) => { const o = c.createOscillator(), g = c.createGain(), vg = c.createGain(); o.frequency.value = hz; g.gain.value = tiefe; vg.gain.value = 1; l.b.disconnect(); l.b.connect(vg).connect(l.g); o.connect(g).connect(vg.gain); if (fx) { const h = c.createGain(); h.gain.value = fx; o.connect(h).connect(l.b.frequency); } o.start(); };
     schwelle(lage('brandung1', this.weiss, 'lowpass', 900), 0.105, 0.75, 480); schwelle(lage('brandung2', this.weiss, 'bandpass', 620, 0.5), 0.073, 0.8, 260); lage('meer', this.braun, 'lowpass', 420);
     schwelle(lage('wind', this.weiss, 'bandpass', 420, 1.6), 0.13, 0.6, 190); schwelle(lage('blaetter', this.weiss, 'highpass', 3400), 0.19, 0.65);
@@ -34,7 +34,8 @@ export class Ton {
     // Weltraum: ruhiger, tiefer Akkord
     { const g = c.createGain(); g.gain.value = 0; for (const [f, a] of [[55, 0.5], [82.4, 0.35], [110.3, 0.25], [164.8, 0.12], [220.6, 0.07]]) { const o = c.createOscillator(), h = c.createGain(), w = c.createOscillator(), wg = c.createGain(); o.frequency.value = f; h.gain.value = a * 0.7; w.frequency.value = zuf(0.04, 0.12); wg.gain.value = a * 0.3; w.connect(wg).connect(h.gain); o.connect(h).connect(g); o.start(); w.start(); } g.connect(this.aus); g.connect(this.hall); L.all = { g }; }
   }
-  _puffer(fn) { const b = this.c.createBuffer(1, this.c.sampleRate * 5, this.c.sampleRate); fn(b.getChannelData(0)); return b; }
+  // Rauschen als Schleife ohne hörbare Naht: Das Ende geht eine halbe Sekunde lang in den Anfang über. Lang genug, dass sich nichts erkennbar wiederholt
+  _puffer(sek, fn) { const r = this.c.sampleRate, n = r * sek, f = r >> 1, roh = new Float32Array(n + f); fn(roh); const b = this.c.createBuffer(1, n, r), d = b.getChannelData(0); d.set(roh.subarray(0, n)); for (let i = 0; i < f; i++) { const w = i / f * Math.PI / 2; d[i] = roh[i] * Math.sin(w) + roh[n + i] * Math.cos(w); } return b; }
   schalte() { this.an = !this.an; localStorage.setItem('eternity-ton', this.an ? 'an' : 'aus'); this.start(); this._pegel(); return this.an; }
   lautstaerke(x) { this.laut = x; localStorage.setItem('eternity-lautstaerke', x); if (!this.an && x > 0) { this.an = true; localStorage.setItem('eternity-ton', 'an'); } this.start(); this._pegel(); }
   _pegel() { if (this.c) this.aus.gain.setTargetAtTime(this.an ? this.laut : 0, this.c.currentTime, 0.08); }
@@ -68,7 +69,7 @@ export class Ton {
   _krach(puffer, dauer, laut, typ, f0, f1, { wann = 0, anstieg = 0.01, q = 0.7, hall = 0, pan = 0 } = {}) {
     if (!this.c || !this.an) return;
     const c = this.c, t = c.currentTime + wann, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = puffer; s.loop = true; b.type = typ; b.Q.value = q; p.pan.value = pan; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dauer);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + anstieg); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer); s.connect(b).connect(g).connect(p).connect(this.aus); if (hall) { const h = c.createGain(); h.gain.value = hall; g.connect(h).connect(this.hall); } s.start(t, zuf(0, 4)); s.stop(t + dauer + 0.05);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + anstieg); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer); s.connect(b).connect(g).connect(p).connect(this.aus); if (hall) { const h = c.createGain(); h.gain.value = hall; g.connect(h).connect(this.hall); } s.start(t, zuf(0, puffer.duration)); s.stop(t + dauer + 0.05);
   }
   vogel(l) { const art = Math.floor(Math.random() * 4), pan = zuf(-0.8, 0.8), f = zuf(2100, 4300), n = [3, 1, 6, 2][art]; for (let i = 0; i < n; i++) this._ton(f * (art === 2 ? 1 + (i % 2) * 0.16 : 1 - i * 0.06), [0.13, 0.5, 0.07, 0.24][art], 0.055 * l, { wann: i * [0.17, 0, 0.085, 0.3][art], nach: f * [1.35, 0.72, 1.1, 1.22][art], pan, hall: 0.25 }); }
   moewe(l) { const pan = zuf(-0.7, 0.7), n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { this._ton(zuf(1250, 1400), 0.34, 0.055 * l, { typ: 'sawtooth', wann: i * 0.4, nach: 820, anstieg: 0.05, pan, hall: 0.5 }); } }
@@ -76,15 +77,20 @@ export class Ton {
   hammer(l, stufe) { const pan = zuf(-0.5, 0.5); if (stufe < 4) { this._krach(this.weiss, 0.07, 0.3 * l, 'bandpass', zuf(700, 1100), 400, { anstieg: 0.002, q: 3, pan, hall: 0.15 }); this._ton(zuf(170, 240), 0.1, 0.16 * l, { pan }); } else { this._ton(zuf(1500, 2100), 0.35, 0.07 * l, { typ: 'triangle', pan, hall: 0.3 }); this._krach(this.weiss, 0.04, 0.2 * l, 'highpass', 2500, 2000, { pan }); } }
   tier(l) { const pan = zuf(-0.7, 0.7), f = zuf(260, 380); this._ton(f, 0.75, 0.085 * l, { typ: 'sawtooth', nach: f * 0.72, anstieg: 0.1, pan, hall: 0.4 }); this._ton(f * 1.5, 0.6, 0.03 * l, { nach: f, anstieg: 0.1, pan }); }
 
+  // Dasselbe Krachen höchstens alle paar Zehntel, auch wenn im Zeitraffer viel zugleich geschieht
+  _oft(was, pause) { const t = this.c?.currentTime ?? 0; if (t < (this.zuletzt ||= {})[was]) return true; this.zuletzt[was] = t + pause; return false; }
   donner(staerke) {
+    if (this._oft('donner', 0.7)) return;
     this._krach(this.weiss, 0.22, 0.75 * Math.min(1.2, staerke), 'highpass', 1800, 500, { anstieg: 0.003, hall: 0.7 });
     this._krach(this.braun, 2.2 + staerke * 2, 1.1 * Math.min(1.5, 0.6 + staerke * 0.5), 'lowpass', 900, 55, { anstieg: 0.03, hall: 0.6 }); this._ton(62, 1.6 + staerke, 0.5 * Math.min(1.3, staerke), { nach: 28, hall: 0.2 });
   }
   anflug() { this._krach(this.weiss, 6.4, 0.42, 'bandpass', 180, 3200, { anstieg: 6, q: 1.2, hall: 0.4 }); this._krach(this.braun, 6.4, 1.1, 'lowpass', 90, 700, { anstieg: 6.2 }); this._ton(48, 6.3, 0.4, { nach: 130, anstieg: 6, typ: 'sawtooth', hall: 0.3 }); }
   einschlag() {
-    this._krach(this.weiss, 0.6, 1.4, 'highpass', 900, 200, { anstieg: 0.002, hall: 1 }); this._ton(95, 4.5, 1.5, { nach: 16, anstieg: 0.004 }); this._ton(50, 7, 1.1, { nach: 20, typ: 'triangle', anstieg: 0.02 });
-    this._krach(this.braun, 12, 1.9, 'lowpass', 1500, 38, { anstieg: 0.02, hall: 0.9 }); this._krach(this.weiss, 4.5, 0.75, 'bandpass', 2400, 160, { wann: 0.9, anstieg: 0.35, q: 0.5, hall: 0.6 });
-    for (let i = 0; i < 16; i++) this._krach(this.braun, zuf(0.5, 1.6), zuf(0.3, 0.8), 'lowpass', zuf(400, 1200), 70, { wann: zuf(1.5, 9), pan: zuf(-0.9, 0.9), hall: 0.4 });
+    if (this._oft('einschlag', 2)) return;
+    this._krach(this.weiss, 0.6, 1.4, 'highpass', 900, 200, { anstieg: 0.002, hall: 0.6 }); this._ton(95, 4.5, 1.5, { nach: 16, anstieg: 0.004 }); this._ton(50, 7, 1.1, { nach: 20, typ: 'triangle', anstieg: 0.02 });
+    this._krach(this.braun, 12, 1.9, 'lowpass', 1500, 38, { anstieg: 0.02, hall: 0.3 }); this._krach(this.weiss, 4.5, 0.75, 'bandpass', 2400, 160, { wann: 0.9, anstieg: 0.35, q: 0.5, hall: 0.25 });
+    // Trümmer: wenige, verschieden große Aufschläge, die seltener und leiser werden
+    for (let i = 0, t = zuf(1.6, 2.4); i < 6; i++, t += zuf(0.5, 1.1) * (1 + i * 0.35)) this._krach(i % 2 ? this.weiss : this.braun, zuf(0.35, 1.5), zuf(0.25, 0.6) * 0.82 ** i * (i % 2 ? 0.35 : 1), 'lowpass', zuf(260, 1500), zuf(50, 140), { wann: t, anstieg: zuf(0.005, 0.12), q: zuf(0.4, 1), pan: zuf(-0.9, 0.9), hall: 0.15 });
   }
   // Saurier: tiefer, rauer Grundton mit Schwebung, je nach Art vom Grollen bis zum Kreischen
   bruell(art, l) {

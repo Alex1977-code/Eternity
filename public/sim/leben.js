@@ -106,6 +106,8 @@ function kommtWeg(sim, w) {
   for (let i = 0; i < 8; i++) { const c = Math.cos(i * 0.7854) * 1.5, s = Math.sin(i * 0.7854) * 1.5; let k = 1; for (; k <= 10; k++) { const h = t.h(w.x + c * k, w.z + s * k); if (h < t.meer - 0.2) return true; if (!bewohnbar(sim, w, h)) break; } if (k > 10) return true; }
   return false;
 }
+// Richtung, in der das Gelände steigt, oder null auf einer Kuppe. Zwei Weiten, damit kleine Buckel nicht täuschen
+function bergauf(t, w) { const h = t.h(w.x, w.z); for (const d of [2, 6]) { let best = null, bh = h + 0.04; for (let i = 0; i < 8; i++) { const a = i * 0.7854, x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (t.drin(x, z) && t.h(x, z) > bh) { bh = t.h(x, z); best = a; } } if (best !== null) return best; } return null; }
 // Tiere mit festem Bauplan entscheiden in jedem zweiten Takt. Dazwischen trägt sie der Schwung: gleiche Drehung, gleiches Tempo.
 function gleite(sim, w, A) {
   w.r += w.dr; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (darfHin(sim, w, A, x, z)) { w.x = x; w.z = z; }
@@ -114,7 +116,7 @@ function gleite(sim, w, A) {
 
 // Vieh denkt in jedem vierten Takt. Dazwischen trottet es weiter: Auf der Weide steht es dicht bei den Häusern, und jeder Blick in die Runde kostet.
 function trotte(sim, w) {
-  w.r += w.dr * 0.25; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (sim.welt.drin(x, z) && bewohnbar(sim, w, sim.welt.h(x, z))) { w.x = x; w.z = z; } else w.tempo = 0;
+  const r0 = w.r; w.r += w.dr * 0.25; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (sim.welt.drin(x, z) && (bewohnbar(sim, w, sim.welt.h(x, z)) || !bewohnbar(sim, w, sim.welt.h(w.x, w.z)))) { w.x = x; w.z = z; } else { w.tempo = 0; w.r = r0; }
   w.alter++; if (w.segen > 0) w.segen--; if (w.krank > 0) w.krank--;
 }
 
@@ -219,12 +221,13 @@ export function lebe(sim, w) {
   }
   if (schlaf) dr = w.dr = 0;      // Wer schläft, liegt still und dreht sich nicht
   let nass = true;      // Lurche bleiben in der Nähe des Wassers, und ein Fisch, dem das Wasser wegläuft, schwimmt ihm nach
-  const tief = !A && w.form > 2 && welt.h(w.x, w.z) < welt.meer - 0.7 && !bewohnbar(sim, w, welt.h(w.x, w.z)), insel = tief ? zurInsel(sim, w) : null;      // Wer Beine hat und im tiefen Wasser gelandet ist, schwimmt zur Insel
-  if (insel !== null) { dr = Math.atan2(Math.sin(insel - w.r), Math.cos(insel - w.r)); schlaf = 0; tempo = Math.max(tempo, 0.16); nass = false; }
-  else if (!A && gs <= 0.1 && (w.form === 2 && !bewohnbar(sim, w, welt.h(w.x, w.z)) || w.form === 3 && !w.zug)) { const a = zumWasser(sim, w); if (a !== null) { const d = Math.atan2(Math.sin(a - w.r), Math.cos(a - w.r)); if (w.form === 2) { dr = d; schlaf = 0; tempo = Math.max(tempo, 0.16); nass = false; } else if (!schlaf) dr += klemme(d, -0.25, 0.25); } }
+  const tief = !A && w.form > 2 && welt.h(w.x, w.z) < welt.meer - 0.7 && !bewohnbar(sim, w, welt.h(w.x, w.z)), insel = tief ? zurInsel(sim, w) ?? bergauf(welt, w) : null, harrt = tief && insel === null;      // Wer Beine hat und im tiefen Wasser gelandet ist, schwimmt zur Insel, bei Hochwasser bergauf ans Trockene
+  if (harrt) { dr = w.dr = 0; schlaf = 0; tempo = 0; nass = false; }      // auf einer überspülten Kuppe: paddeln und abwarten
+  else if (insel !== null) { dr = Math.atan2(Math.sin(insel - w.r), Math.cos(insel - w.r)); schlaf = 0; tempo = Math.max(tempo, 0.16); nass = false; }
+  else if (!A && gs <= 0.1 && ((w.form === 2 || w.form < 2 && welt.meer > sim.erwaermung * 1.7 + 0.3) && !bewohnbar(sim, w, welt.h(w.x, w.z)) || w.form === 3 && !w.zug)) { const a = zumWasser(sim, w); if (a !== null) { const d = Math.atan2(Math.sin(a - w.r), Math.cos(a - w.r)); if (w.form < 3) { dr = d; schlaf = 0; tempo = Math.max(tempo, 0.16); nass = false; } else if (!schlaf) dr += klemme(d, -0.25, 0.25); } }
   // Wen es ins Meer zieht, der geht zur nächsten Küste
   if (w.zug && gs <= 0.1 && nische(w.zug).wasser && welt.h(w.x, w.z) > welt.meer + 0.2) { if (((sim.takt + w.id) & 14) === 0) suchKueste(sim, w); const a = Math.atan2(w.zz - w.z, w.zx - w.x) - w.r; if (!w.aus && w.zx !== w.x) dr = klemme(dr * 0.5 + klemme(Math.atan2(Math.sin(a), Math.cos(a)), -0.2, 0.2), -W, W); }
-  if (w.zahm !== undefined) { const d2 = (w.x - w.zx) ** 2 + (w.z - w.zz) ** 2; if (d2 > 3.4 && gs <= 0.1) { const a = Math.atan2(w.zz - w.z, w.zx - w.x) - w.r; dr = klemme(Math.atan2(Math.sin(a), Math.cos(a)), -0.3, 0.3); } if (d2 < 9) tempo *= 0.45; }      // Vieh bleibt auf seiner Weide
+  if (w.zahm !== undefined && !tief) { const d2 = (w.x - w.zx) ** 2 + (w.z - w.zz) ** 2; if (d2 > 3.4 && gs <= 0.1) { const a = Math.atan2(w.zz - w.z, w.zx - w.x) - w.r; dr = klemme(Math.atan2(Math.sin(a), Math.cos(a)), -0.3, 0.3); } if (d2 < 9) tempo *= 0.45; }      // Vieh bleibt auf seiner Weide
   // Manches Netz will immer ein wenig in dieselbe Richtung. Damit niemand stundenlang auf der Stelle kreist, gewöhnt sich der Körper an einen Dauerdrall.
   if (!A && w.form > 1 && w.zahm === undefined && gs <= 0.1 && nass) { w.hang += (dr - w.hang) * 0.04; if (w.hang > 0.07) dr -= w.hang - 0.07; else if (w.hang < -0.07) dr -= w.hang + 0.07; }
   // Niemand reißt sich herum: Die Drehung hat Schwung. Nur wer flieht, schlägt Haken.
@@ -232,7 +235,7 @@ export function lebe(sim, w) {
   let prall = 0;
   const nx = w.x + Math.cos(w.r) * tempo, nz = w.z + Math.sin(w.r) * tempo;
   if (A) { if (darfHin(sim, w, A, nx, nz)) { w.x = nx; w.z = nz; if (w.fest) w.fest--; } else { w.fest++; tempo = 0; prall = 1; } }
-  else if (!nass) { const h0 = tief || trocknet(sim, w) ? 99 : welt.h(w.x, w.z); let r0 = w.r; for (let i = 0; i < 9; i++) { r0 = w.r + (i & 1 ? 1 : -1) * ((i + 1) >> 1) * 0.5; const ax = w.x + Math.cos(r0) * tempo, az = w.z + Math.sin(r0) * tempo; if (welt.drin(ax, az) && welt.h(ax, az) < h0 + (i > 4 ? 0.03 : 0)) { w.x = ax; w.z = az; w.r = r0; break; } } }      // bergab, notfalls über eine kleine Schwelle, aus einer abgeschnittenen Pfütze geradewegs zum Meer
+  else if (harrt) { /* bleibt, wo es ist */ } else if (!nass) { const h0 = tief || trocknet(sim, w) ? 99 : welt.h(w.x, w.z); let r0 = w.r; for (let i = 0; i < 9; i++) { r0 = w.r + (i & 1 ? 1 : -1) * ((i + 1) >> 1) * 0.5; const ax = w.x + Math.cos(r0) * tempo, az = w.z + Math.sin(r0) * tempo; if (welt.drin(ax, az) && welt.h(ax, az) < h0 + (i > 4 ? 0.03 : 0)) { w.x = ax; w.z = az; w.r = r0; break; } } }      // bergab, notfalls über eine kleine Schwelle, aus einer abgeschnittenen Pfütze geradewegs zum Meer
   else if (welt.drin(nx, nz) && bewohnbar(sim, w, welt.h(nx, nz))) { w.x = nx; w.z = nz; if (w.aus) w.aus -= Math.sign(w.aus); }
   else {
     // An Küste und Hang in EINE Richtung wegdrehen und an ihr entlang weiter, nicht hin und her zappeln

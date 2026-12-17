@@ -9,12 +9,14 @@ export class Schatten extends Pass {
     this.kamera = kamera; this.ziel = new THREE.WebGLRenderTarget(16, 16, { type: THREE.UnsignedByteType, depthBuffer: false }); this.ziel2 = this.ziel.clone();
     const u = this.u = { tTiefe: { value: null }, tBild: { value: null }, tAo: { value: null }, uP: { value: new THREE.Matrix4() }, uPi: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() }, uR: { value: 1 }, uStark: { value: 1 }, uDa: { value: 0 }, uAchse: { value: new THREE.Vector2(1, 0) } };
     const ort = /* glsl */`uniform sampler2D tTiefe; uniform mat4 uP, uPi; uniform vec2 uPx; varying vec2 vUv;
-      vec3 ort(vec2 uv){ vec4 p = uPi * vec4(vec3(uv, texture2D(tTiefe, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
+      // Immer die Mitte eines Tiefenpunkts nehmen, sonst gehören Ort und Tiefe nicht zusammen
+      vec3 ort(vec2 uv){ vec2 g = vec2(textureSize(tTiefe, 0)); uv = (floor(uv * g + 0.25) + 0.5) / g; vec4 p = uPi * vec4(vec3(uv, texture2D(tTiefe, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
     this.ao = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: ort + /* glsl */`
       uniform float uR;
       void main(){
         float t = texture2D(tTiefe, vUv).r; if (t >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-        vec3 p = ort(vUv), r = ort(vUv + vec2(uPx.x, 0.0)) - p, l = p - ort(vUv - vec2(uPx.x, 0.0)), o = ort(vUv + vec2(0.0, uPx.y)) - p, u = p - ort(vUv - vec2(0.0, uPx.y));
+        vec2 e = max(uPx, 1.0 / vec2(textureSize(tTiefe, 0)));      // der Nachbar muss ein anderer Tiefenpunkt sein
+        vec3 p = ort(vUv), r = ort(vUv + vec2(e.x, 0.0)) - p, l = p - ort(vUv - vec2(e.x, 0.0)), o = ort(vUv + vec2(0.0, e.y)) - p, u = p - ort(vUv - vec2(0.0, e.y));
         vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(o.z) < abs(u.z) ? o : u));
         float ra = uR * uP[1][1] * 0.5 / max(-p.z, 0.1), kurz = min(1.0, 0.12 / ra), R = uR * kurz; ra *= kurz;      // Wird der Kreis im Bild begrenzt, schrumpft der Radius in der Welt mit, sonst laufen nahe Wände schwarz an
         float w0 = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0;
@@ -35,7 +37,8 @@ export class Schatten extends Pass {
   }
   // Ohne Verschattung (Stufe „Sparsam“, weit weg) entfällt der ganze Durchgang. Früher mischte er eine nie berechnete, schwarze Textur ins Bild
   get enabled() { return this.teil > 0 && this.u?.uStark.value > 0.01; } set enabled(w) { /* Pass setzt es im Konstruktor */ }
-  setSize(b, h) { b = Math.max(1, Math.round(b * (this.teil || 1))); h = Math.max(1, Math.round(h * (this.teil || 1))); this.ziel.setSize(b, h); this.ziel2.setSize(b, h); this.u.uPx.value.set(1 / b, 1 / h); }
+  // Krumme Größen (1080,6) rundet der Bildpuffer ab. Wer hier aufrundet, trifft in der Bildmitte einen Punkt doppelt: Das war ein dunkler Strich quer durchs Bild
+  setSize(b, h) { b = Math.floor(b); h = Math.floor(h); b = Math.max(1, Math.round(b * (this.teil || 1))); h = Math.max(1, Math.round(h * (this.teil || 1))); this.ziel.setSize(b, h); this.ziel2.setSize(b, h); this.u.uPx.value.set(1 / b, 1 / h); }
   render(r, schreib, lies) {
     const u = this.u; u.tTiefe.value = lies.depthTexture; u.tBild.value = lies.texture; u.uP.value.copy(this.kamera.projectionMatrix); u.uPi.value.copy(this.kamera.projectionMatrixInverse);
     const da = this.enabled && !!lies.depthTexture; u.uDa.value = da ? 1 : 0; if (da) {

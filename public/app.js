@@ -7,7 +7,8 @@ import { Ausspruch, Sprachausgabe, gibDatei, dateienUeber } from './ui/bruecke.j
 
 const $ = (s) => document.querySelector(s), java = window.EternityBruecke || null;
 const [marke, kennung = ''] = ($('meta[name=eternity-fassung]')?.content || 'rechner').split(':'), fassung = java ? 'app' : marke;
-const ohneServer = fassung !== 'rechner', finger = matchMedia('(pointer: coarse)').matches, apfel = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// windows: Eternity.exe. Sie hat keinen Server, reicht aber die Sprach-KI an LM Studio weiter
+const ohneServer = fassung !== 'rechner', mitKi = fassung === 'windows', finger = matchMedia('(pointer: coarse)').matches, apfel = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const alsApp = !!java || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const merke = (k, w) => { try { if (w === undefined) return localStorage.getItem(k); localStorage.setItem(k, w); } catch { return null; } };
 const el = (tag, text = '', klasse = '') => Object.assign(document.createElement(tag), { textContent: text, className: klasse });
@@ -26,9 +27,9 @@ if (ohneServer && location.search) history.replaceState(null, '', location.pathn
 if (ohneServer) {
   const echt = window.fetch.bind(window), antwort = (d, status = 200) => Promise.resolve(new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } }));
   // Die Anfrage geht gar nicht erst hinaus. Sonst träfe sie auf einer gemieteten Adresse einen fremden Server.
-  window.fetch = (was, mehr) => { const p = typeof was === 'string' ? was : was?.url || ''; return p.startsWith('/api/') ? (p.startsWith('/api/netz') || p.startsWith('/api/welt?info') ? antwort({}) : antwort({ fehler: 'Das geht nur am Rechner' }, 404)) : echt(was, mehr); };
-  merke('eternity-modell', '');
-  const voll = $('#vollbild'), grafik = $('#grafik')?.closest('section'); $('#modell')?.closest('section')?.setAttribute('hidden', ''); $('#handyteil')?.setAttribute('hidden', '');
+  window.fetch = (was, mehr) => { const p = typeof was === 'string' ? was : was?.url || ''; return p.startsWith('/api/') && !(mitKi && p.startsWith('/api/ki/')) ? (p.startsWith('/api/netz') || p.startsWith('/api/welt?info') ? antwort({}) : antwort({ fehler: 'Das geht nur am Rechner' }, 404)) : echt(was, mehr); };
+  if (!mitKi) merke('eternity-modell', '');
+  const voll = $('#vollbild'), grafik = $('#grafik')?.closest('section'); if (!mitKi) $('#modell')?.closest('section')?.setAttribute('hidden', ''); $('#handyteil')?.setAttribute('hidden', '');
   if (!java && voll && grafik) grafik.append(voll);
 }
 if (finger || alsApp) {
