@@ -47,6 +47,8 @@ export const U = {
   uAsche: { value: 0 }, uBlitzL: { value: 0 },
   // Göttlicher Wille (welt/wille.js): geteiltes Meer (x, z, Richtung; Länge, Breite, offen), Laub (Blüte, Herbst), Gärten (x, z, Radius, Stärke)
   uTeil: { value: new THREE.Vector4(0, 0, 1, 0) }, uTeilB: { value: new THREE.Vector4(20, 2.5, 0, 0) }, uJahr: { value: new THREE.Vector2(0, 0) }, uGarten: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) },
+  // Sturm: Stärke 0..1, Windrichtung x, z; Tornado: x, z, Reichweite, Stärke. Bäume biegen sich danach (welt/pflanzen.js)
+  uSturm: { value: new THREE.Vector4(0, 0.97, 0.24, 0) }, uWirbel: { value: new THREE.Vector4(0, 0, 16, 0) },
   uStrom: { value: 1 },                                   // T11 Zufälle: 0 bei Stromausfall
 };
 

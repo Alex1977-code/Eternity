@@ -10,6 +10,7 @@ import { Stapel } from './stapel.js';
 import { Stadt, netz } from './stadt.js';
 import { GUETE } from './guete.js';
 import { mitSchein } from './schein.js';
+import { massstab } from '../sim/umriss.js';
 
 export const TYPEN = ['haus', ...Object.keys(FORMEN)];
 const stufeVon = (b) => Math.max(0, Math.min(7, b.stufe | 0)), formVon = (b) => Math.abs(b.form ?? b.id % 8) | 0, hochVon = (b) => b.hoch ?? 0.5;
@@ -22,7 +23,6 @@ export function bauform(b) { const st = stufeVon(b), typ = FORMEN[b.typ] ? b.typ
 export { LAGE };
 
 const OBEN = new THREE.Vector3(0, 1, 0), NORM = new THREE.Vector3(), QN = new THREE.Quaternion();
-const GROSS = { arena: 1.25, markt: 1.15, feld: 1.05, park: 1.15, brunnen: 1, denkmal: 1.1, turm: 1.05 };
 const blatt = () => { const g = new THREE.BoxGeometry(0.16, 1.8, 0.03, 2, 8, 1).translate(0.03, 0.9, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / 1.8, w = 0.6 * (1 - t), x = p.getX(i) * (1 - 0.72 * t); p.setXYZ(i, x * Math.cos(w), p.getY(i), p.getZ(i) + x * Math.sin(w)); } g.computeVertexNormals(); return teil(g, '#f2f5f5', { m: M.putz, fest: true }); };
 const drehZ = (a, ...t) => t.flat(Infinity).map((g) => g.applyMatrix4(new THREE.Matrix4().makeRotationZ(a)));
 // Was sich dreht. Achse ist immer z
@@ -75,7 +75,7 @@ export class Bauten {
     const w = sim.welt, art = { ...b }, f = this.fest.form(schluessel(b), () => bauform(art)), st = stufeVon(b), vorn = 1.0, sx = Math.sin(b.rot), sz = Math.cos(b.rot), mitte = w.h(b.x, b.z);
     // Die Tür liegt auf Höhe der Straße, bergab schaut das Fundament heraus
     const h = b.typ === 'hafen' ? Math.max(0, (sim.erwaermung || 0) * 1.7) : b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer' ? mitte : Math.min(mitte + 0.3, Math.max(mitte, w.h(b.x + sx * vorn, b.z + sz * vorn))) - 0.03;
-    const y = h - (b.typ === 'feld' ? 0.05 : 0) + kruemmung(b.x, b.z), gr = b.typ === 'haus' ? 1.0 + ((b.id * 7) % 11) * 0.012 : GROSS[b.typ] || 1.1, hy = b.typ === 'haus' ? 0.94 + ((b.id * 37) % 11) / 11 * (st > 4 ? 0.3 : 0.14) : 1, fertig = b.bau >= 1, ruine = !!b.ruine, flach = b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer';
+    const y = h - (b.typ === 'feld' ? 0.05 : 0) + kruemmung(b.x, b.z), gr = massstab(b), hy = b.typ === 'haus' ? 0.94 + ((b.id * 37) % 11) / 11 * (st > 4 ? 0.3 : 0.14) : 1, fertig = b.bau >= 1, ruine = !!b.ruine, flach = b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer';
     this.q.setFromEuler(this.e.set(ruine ? 0.05 : 0, b.rot, ruine ? 0.04 : 0));
     // Äcker, Weiden, Parks und Feuerstellen schmiegen sich an den Hang
     if (b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer') this.q.premultiply(QN.setFromUnitVectors(OBEN, NORM.set(w.h(b.x - 1.3, b.z) - w.h(b.x + 1.3, b.z), 2.6, w.h(b.x, b.z - 1.3) - w.h(b.x, b.z + 1.3)).normalize()));

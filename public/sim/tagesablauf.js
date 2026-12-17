@@ -208,6 +208,7 @@ export function pausiert(sim, w, v, aus, knapp = 0, ruf = 0) {
   if (p === P.RUHE) nimm(P.RUHE, 3.4 + (50 - q[I.FLEISS]) * 0.04 - not * 5); else if (p === P.WASCHEN) nimm(P.WASCHEN, 3 + (q[I.ORDNUNG] - 50) * 0.07 - not * 4); if (v.imKrieg && was !== P.SCHLAF && was !== P.MAHL) L -= 1.2; L -= ruf * (was === P.SCHLAF ? 5 : 9);
   let a = aus[0]; for (let i = 1; i < 6; i++) if (aus[i] > a) a = aus[i]; let s = 0; for (let i = 0; i < 6; i++) s += Math.exp(aus[i] - a); a += Math.log(s);
   if (streu(w.id, sim.takt, 42) > 1 / (1 + Math.exp(a - L - 1.4))) return false;      // 1,4: Eine Pause konkurriert mit dem Schnitt der Taten, nicht mit ihrer Summe
+  if (was === P.SCHLAF && w.band && w.band[BAND.SPRICHT] > sim.takt) return false;      // erst ausreden, dann schlafen
   const pr = was === p ? PLANREST[was] : null; q[I.TUT] = was; w.rest = pr ? klemme(Math.round(dauer * (was === P.MAHL ? 0.2 + q[I.GENUSS] * 0.012 : 1)), pr[0], pr[1]) : REST[was]; w.tat = -1; w.grund = 'plan';
   if (w.band) w.band[BAND.DA] = w.band[BAND.TUER] = 0;
   // Gegessen und gerastet wird, wo man gerade ist, wenn das Haus zu weit weg liegt: Wege kosten sonst den halben Tag
@@ -223,7 +224,7 @@ export function raste(sim, w, v, gehe) {
   if (!da) { w.rest -= 0.15; if (w.rest > 0 && !((t === P.HOBBY || t === P.RUHE) && (sim.takt + w.id) % 8 === 0 && neueStelle(sim, w, v))) return true; q[I.TUT] = 0; return false; }
   if (b) b[BAND.DA] = sim.takt; w.rest--; w.tempo = 0; if (IM_HAUS[t] && w.haus) {      // Wer drinnen ist, wird nicht gezeichnet
     const K = karte(sim); if (b && b[BAND.TUER] === w.haus && b[BAND.TUER_BAU] === K.bau) w.drin = w.haus; else {      // schon drin, und am Ort hat sich nichts geändert
-    const x = K.haus.get(w.haus), h = x && !x.ruine ? x : null, e = h ? (h.x - w.x) ** 2 + (h.z - w.z) ** 2 : 0; if (h && e < (PLATZ[h.typ] + 0.75) ** 2) { w.drin = h.id; if (b) { b[BAND.TUER] = h.id; b[BAND.TUER_BAU] = K.bau; } } else if (h && voll && t === P.SCHLAF && e < 2500) { ortFuer(sim, w, v, 'haus'); if (b) b[BAND.DA] = 0; } }      // umgezogen oder unterwegs eingeschlafen: auf und heim
+    const x = K.haus.get(w.haus), h = x && !x.ruine ? x : null, e = h ? (h.x - w.x) ** 2 + (h.z - w.z) ** 2 : 0; if (h && (K.nr.has(h.id) ? K.abstand(K.nr.get(h.id), w.x, w.z) < 0.75 : e < (PLATZ[h.typ] + 0.75) ** 2)) { w.drin = h.id; if (b) { b[BAND.TUER] = h.id; b[BAND.TUER_BAU] = K.bau; } } else if (h && voll && t === P.SCHLAF && e < 2500) { ortFuer(sim, w, v, 'haus'); if (b) b[BAND.DA] = 0; } }      // umgezogen oder unterwegs eingeschlafen: auf und heim
   }
   if (t === P.SCHLAF) {
     if ((sim.takt + w.id) % 5 === 0 && q[I.MUEDE] < 45) { const p = planStelle(w, v, uhr(sim), tag(sim)); if (p !== P.SCHLAF || voll && q[I.MUEDE] < 5 && planRest < 0.6 + q[I.FLEISS] * 0.026) w.rest = 0; }      // Ausgeschlafen: Wer fleißig ist, steht vor dem Wecker auf

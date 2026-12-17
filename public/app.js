@@ -7,6 +7,8 @@ import { Ausspruch, Sprachausgabe, gibDatei, dateienUeber } from './ui/bruecke.j
 
 const $ = (s) => document.querySelector(s), java = window.EternityBruecke || null;
 const [marke, kennung = ''] = ($('meta[name=eternity-fassung]')?.content || 'rechner').split(':'), fassung = java ? 'app' : marke;
+// Unauffällig auf der Startseite: welche Fassung gerade läuft
+{ const f = $('#fassung'); if (f) f.textContent = kennung ? `Version ${kennung}` : 'Version in Arbeit'; }
 // windows: Eternity.exe. Sie hat keinen Server, reicht aber die Sprach-KI an LM Studio weiter
 const ohneServer = fassung !== 'rechner', mitKi = fassung === 'windows', finger = matchMedia('(pointer: coarse)').matches, apfel = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const alsApp = !!java || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;

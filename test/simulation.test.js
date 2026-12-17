@@ -500,12 +500,14 @@ test('zwischen den Stämmen und der Moderne teilen sich meist zwei bis fünf Vö
 test('kein Krieg dauert endlos', (t) => {
   // Gemessen: von selbst höchstens 1310 Takte (Startwert 1 bis 12). Aufgehetzt und ohne eine einzige Schlacht 1270 bis 2730, ohne Kriegsmüdigkeit über 5000
   const c = alle6.map((saat) => welt(saat, 'vollendet')), lang = c.map((q) => Math.max(0, ...q.kriege, ...[...q.krieg.values()].map((von) => q.sim.takt - von)));
-  const sitzkrieg = alle6.map((saat) => {
+  // Ein Sitzkrieg braucht zwei Völker: Hat eine Welt in der Antike nur noch eines (ein anderes ist vorher aufgegangen oder ausgestorben), misst sie nichts, dann zählt die nächste Saat. Sechs Welten bleiben es immer
+  const zwei = []; for (let saat = 1; zwei.length < 6 && saat < 20; saat++) if (Simulation.laden(welt(saat, 'antike').stand.antike).voelker.length > 1) zwei.push(saat);
+  const sitzkrieg = zwei.map((saat) => {
     const s = Simulation.laden(welt(saat, 'antike').stand.antike), [a, b] = [...s.voelker].sort((x, y) => y.pop - x.pop), ab = s.takt; assert.ok(b, 'nur ein Volk');
     a.krieg[b.id] = b.krieg[a.id] = true; a.beziehung[b.id] = b.beziehung[a.id] = -1; a.muedigkeit = b.muedigkeit = 0;
     while (a.krieg[b.id] && a.pop && b.pop && s.takt < ab + 5000) { s.friedenswille = -0.014; for (const w of s.wesen) if (w.tat === 5) w.tat = -1; s.schritt(); } return s.takt - ab;
   });
-  t.diagnostic(`von selbst ${lang.join(' ')} (${c.reduce((n, q) => n + q.kriege.length, 0)} Kriege), aufgehetzter Sitzkrieg ${sitzkrieg.join(' ')}`);
+  t.diagnostic(`von selbst ${lang.join(' ')} (${c.reduce((n, q) => n + q.kriege.length, 0)} Kriege), aufgehetzter Sitzkrieg ${sitzkrieg.join(' ')} (Saaten ${zwei.join(' ')})`); assert.equal(zwei.length, 6);
   assert.ok(lang.every((x) => x <= 3000), lang.join()); assert.ok(sitzkrieg.every((x) => x <= 4000), sitzkrieg.join());
 });
 

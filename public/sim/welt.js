@@ -1,5 +1,5 @@
 // Die Insel: Höhenfeld und Nahrungsfeld. 1 Einheit Rasterabstand, Meeresspiegel = 0.
-import { fbm, klemme, mische, weich } from './zufall.js';
+import { Zufall, fbm, klemme, mische, weich } from './zufall.js';
 
 export const HALB = 100;            // die Welt reicht von -100 bis +100
 export const HN = HALB * 2 + 1;     // Höhenpunkte je Achse
@@ -107,6 +107,27 @@ export class Welt {
     }
   }
 
+  // Wo Bäume, Palmen, Büsche und Felsen stehen, folgt allein aus Saat und ursprünglichem Gelände: einmal je Welt, vor der ersten Narbe, damit es nach dem Laden dasselbe ist.
+  // Die Insel zeichnet sie (welt/insel.js), die Simulation weicht den Felsen aus (wege.js). Wer sich die Listen holt, ändert sie nicht
+  bewuchs() {
+    if (this._bewuchs) return this._bewuchs;
+    const w = this, r = new Zufall(w.saat + 4242), orte = [[], [], [], []], steine = [[], [], []], buesche = [];
+    for (let i = 0; i < 12000; i++) {
+      const x = r.bereich(-68, 68) * (w.land ? 1.18 : 1), z = r.bereich(-68, 68) * (w.land ? 1.18 : 1), dicht = fbm(x * 0.07 + 3, z * 0.07, w.saat + 71, 3), art = r.zahl(), dreh = r.zahl() * 6.28, gr = r.bereich(0.8, 1.6), h = w.h(x, z), l = orte[i % 3];
+      if (w.land) {
+        // Festland: Wald, Palmen und Büsche je nach Klima
+        const l2 = w.land; if (h < 0.9 || Math.max(Math.abs(x), Math.abs(z)) > 80 || w.neigung(x, z) > 0.7) { if (h > 0.4 && steine[i % 3].length < 200 && (art > 0.9 || w.neigung(x, z) > 0.6)) steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 2 }); continue; }
+        if (l2.palmen > 0 && art < 0.10 * l2.palmen && orte[3].length < 260) orte[3].push({ x, z, dreh, gr: gr * 0.85 + 0.2, s: 0 }); else if (dicht > 0.60 - l2.wald * 0.16 + art * 0.16 && l2.wald > 0 && h < 13 && l.length < 520) l.push({ x, z, dreh, gr, s: 0 }); else if (art > 0.6 && art < 0.8 && buesche.length < 420) buesche.push({ x, z, dreh, gr: gr * 0.8 }); else if (art > 0.97 && steine[i % 3].length < 200) steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 2 });
+        continue;
+      }
+      if (h > 0.5 && h < 2.2 && art < 0.22 && orte[3].length < 260) orte[3].push({ x, z, dreh, gr: gr * 0.85 + 0.2, s: 0 });
+      else if (h > 1.5 && h < 13 && dicht > 0.43 + art * 0.15 && l.length < 520) l.push({ x, z, dreh, gr, s: 0 });
+      else if (h > 1.3 && h < 9 && dicht > 0.36 && art > 0.55 && art < 0.8 && buesche.length < 420 && w.neigung(x, z) < 0.6) buesche.push({ x, z, dreh, gr: gr * 0.8 });
+      else if (h > -1.2 && h < 22 && steine[i % 3].length < 260 && (w.neigung(x, z) > 0.5 || art > 0.965 || (h < 0.9 && art > 0.86))) steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 1.9 });
+    }
+    return this._bewuchs = { orte, steine, buesche };
+  }
+
   // Alle bleibenden Wunden der Insel in derselben Reihenfolge neu anwenden (beim Laden)
   narbe(k) {
     if (k.bahn) this.rutschen(k.bahn, k.r); else this.kraterSchlagen(k.x, k.z, k.r, false);
@@ -134,6 +155,7 @@ export class Welt {
   }
   // Oben wird abgetragen, unten aufgeschüttet
   rutschen(bahn, r) {
+    this.bewuchs();      // vorher festhalten, wo Bäume und Felsen stehen
     const n = bahn.length - 1;
     const delta = new Map();
     bahn.forEach(([x, z], k) => {
@@ -150,6 +172,7 @@ export class Welt {
   }
 
   kraterSchlagen(x, z, r, merken = true) {
+    this.bewuchs();
     const tief = r * 0.42;
     const i0 = Math.max(0, Math.floor(x + HALB - r * 1.6)), i1 = Math.min(HN - 1, Math.ceil(x + HALB + r * 1.6));
     const j0 = Math.max(0, Math.floor(z + HALB - r * 1.6)), j1 = Math.min(HN - 1, Math.ceil(z + HALB + r * 1.6));

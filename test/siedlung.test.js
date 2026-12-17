@@ -111,7 +111,7 @@ test('Wege verbinden die Orte, und Reisende nehmen sie', () => {
 });
 
 test('Andacht: Ferne Orte haben ihren eigenen Altar', () => {
-  const s = lade(1, 'moderne'), v = s.voelker.reduce((a, b) => (b.orte.length > a.orte.length ? b : a)); assert.ok(v.orte.length > 1); v.naechsteAndacht = s.takt; v.andacht = 0; s.effekte.length = 0; for (const w of s.wesen) if (w.volk === v.id) w.glaube = 1; s.zuf.gross = 1e9; for (let i = 0; i < 520 && !(v.andacht > 0); i++) s.schritt();      // gebetet wird einmal am Tag (480 Takte) zur festen Stunde, nur ein Unglück verschiebt sie
+  const s = lade(1, 'moderne'), v = s.voelker.reduce((a, b) => (b.orte.length > a.orte.length ? b : a)); assert.ok(v.orte.length > 1); v.naechsteAndacht = s.takt; v.andacht = 0; s.effekte.length = 0; for (const w of s.wesen) if (w.volk === v.id) w.glaube = 1; s.zuf.gross = s.zuf.klein = 1e9; s.zufaelle = []; for (let i = 0; i < 520 && !(v.andacht > 0); i++) s.schritt();      // gebetet wird einmal am Tag (480 Takte) zur festen Stunde, nur ein Unglück verschiebt sie. Gemessen wird die Andacht, deshalb auch kein kleines Unglück, das sie zufällig gerade verschiebt
   assert.ok(v.andacht > 0, 'keine Andacht'); assert.equal(v.altar.x, v.altaere[0].x); assert.equal(v.altar.ort, v.altaere[0].ort); const wo = new Set(); let hoch = 0; for (let i = 0; i < 120; i++) { s.schritt(); let n = 0; for (const w of s.wesen) if (w.volk === v.id && w.betet) { n++; const a = v.altaere.reduce((p, q) => (Math.hypot(q.x - w.x, q.z - w.z) < Math.hypot(p.x - w.x, p.z - w.z) ? q : p)); wo.add(a.ort); } hoch = Math.max(hoch, n); }
   assert.ok(hoch / v.pop > 0.3, `${hoch} von ${v.pop} beten`); assert.ok(wo.size > 1, 'alle beten am selben Altar');
 });

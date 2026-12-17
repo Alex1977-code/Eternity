@@ -5,7 +5,7 @@ import { STUFEN, TECHNIK } from './sim/volk.js';
 import { ernaehrungText, vorratGrenze } from './sim/nahrung.js';
 import { uhr, tag, uhrText, TAGESZEIT, stelleUhr, STUNDE } from './sim/tagesablauf.js';
 import { rufname } from './sim/persoenlichkeit.js';
-import { U, ursprung, mitte, BREITE, LAENGE } from './welt/gemeinsam.js';
+import { U, ursprung, mitte, BREITE, LAENGE, ERDMATRIX } from './welt/gemeinsam.js';
 import { lies, schreib, loesche, ersetze, reihe, gehoert, landSaat, bewahreAlt, bewahreVorige, alteWelten, alteWelt } from './ui/speicher.js';
 import { Erde } from './welt/erde.js';
 import { Insel } from './welt/insel.js';
@@ -24,6 +24,7 @@ import { Blasen } from './ui/blasen.js';
 import { artName } from './ui/person.js';
 import { WilleWahl } from './ui/wille.js';
 import { Weltbild, regionBei, regionKarte, leute, lokal, naheInsel } from './ui/weltbild.js';
+import { fernerEinschlag } from './sim/weltreiche.js';
 import { EffectComposer } from './vendor/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
@@ -248,10 +249,10 @@ function macht(id) {
   zielAus();
   if (E.ziel) {
     zielen = id; document.body.classList.add('zielen'); $('#ziel').hidden = false;
-    $('#ziel').textContent = id === 'tsunami' ? 'Tsunami: Zeig ins Meer, dorthin, wo die Welle herkommen soll.' : id === 'erdrutsch' ? 'Erdrutsch: Zeig auf einen Hang.' : sim.erde.reiche.length ? `${E.name}: Zeig auf eine Stelle oder aus der Ferne auf ein Land.` : `${E.name}: Zeig auf eine Stelle der Insel.`;
+    $('#ziel').textContent = id === 'meteor' ? 'Meteorit: Zeig auf eine Stelle, ins Meer oder aus der Ferne auf jeden Ort der Erde.' : id === 'tsunami' ? 'Tsunami: Zeig ins Meer, dorthin, wo die Welle herkommen soll.' : id === 'erdrutsch' ? 'Erdrutsch: Zeig auf einen Hang.' : sim.erde.reiche.length ? `${E.name}: Zeig auf eine Stelle oder aus der Ferne auf ein Land.` : `${E.name}: Zeig auf eine Stelle der Insel.`;
     { const zu = neuEl('button', '', 'Abbrechen'); zu.type = 'button'; zu.onclick = () => zielAus(); $('#ziel').replaceChildren(neuEl('span', '', $('#ziel').textContent), zu); }
     $(`[data-e=${id}]`).setAttribute('aria-pressed', 'true');
-    flaeche.focus({ preventScroll: true }); if ((blick.dist > 260 || blick.ort.fern) && !(sim.erde.reiche.length && blick.dist > 1500)) blick.zu(0, 0, 150, 1.8, { neigung: 0.75 });
+    flaeche.focus({ preventScroll: true }); if ((blick.dist > 260 || blick.ort.fern) && !((sim.erde.reiche.length || id === 'meteor') && blick.dist > 1500)) blick.zu(0, 0, 150, 1.8, { neigung: 0.75 });
   } else {
     if (!sim.ereignis(id) && E.schau) melde(sim.chronik.at(-1).text); if (E.gruppe || E.schau || id === 'sonnensturm') { effekte.gewalten.natur.blickfang(id, blick); return weiterlaufen(); }
     if (blick.dist > 900 && id !== 'eiszeit' && id !== 'klimawandel' && id !== 'wandel') blick.zu(0, 0, 150, 2, { neigung: 0.62 });
@@ -269,13 +270,14 @@ function tippe(e) {
   // Aus der Ferne trifft man ganze Länder
   if (blick.dist > 1500) {
     const n = blick.kugel(e.clientX, e.clientY); if (!n) { if (!zielen) zeigeRegion(null); return; }
-    if (sim.ort !== null || n.y < 0.9965) { const i = regionBei(n); if (naheInsel(n) < 0.03 && !zielen) { besuche(null); return; } if (zielen) { if (i === null) return melde('Dort ist nur Wasser. Zeig auf ein Land.'); const id = zielen, ok = haupt.ereignis(id, 0, 0, i), o = orte.get(i), v = o?.voelker[0]; if (ok && o) { const vor = o.erde.regionen[i].ew; o.ereignis(id, v ? v.x + 8 : 0, v ? v.z + 6 : 0); o.erde.regionen[i].ew = vor; } zielAus(); weiterlaufen(); if (!ok) melde(haupt.chronik.at(-1).text); else { effekte.fernschlag(lokal(i), id); zeigeRegion(i); } } else zeigeRegion(i); return; }
+    if (sim.ort !== null || n.y < 0.9965) { const i = regionBei(n); if (naheInsel(n) < 0.03 && !zielen) { besuche(null); return; } if (zielen === 'meteor' && (i === null || !haupt.erde.regionen[i])) { const w = n.clone().applyMatrix3(ERDMATRIX), f = fernerEinschlag(haupt, [w.x, w.y, w.z], i); zielAus(); weiterlaufen(); effekte.fernschlag(n, 'meteor'); if (f.welle && sim === haupt) haupt.ereignis('tsunami', f.welle.x, f.welle.z); melde(f.text); zeigeRegion(i); return; }
+      if (zielen) { if (i === null) return melde('Dort ist nur Wasser. Zeig auf ein Land.'); const id = zielen, ok = haupt.ereignis(id, 0, 0, i), o = orte.get(i), v = o?.voelker[0]; if (ok && o) { const vor = o.erde.regionen[i].ew; o.ereignis(id, v ? v.x + 8 : 0, v ? v.z + 6 : 0); o.erde.regionen[i].ew = vor; } zielAus(); weiterlaufen(); if (!ok) melde(haupt.chronik.at(-1).text); else { effekte.fernschlag(lokal(i), id); zeigeRegion(i); } } else zeigeRegion(i); return; }
   }
   if (zielen) {
     const p = blick.treffer(e.clientX, e.clientY);
     if (!p) return;
     const id = zielen;
-    if (id !== 'tsunami' && Math.hypot(p.x, p.z) > 92) return melde('Das liegt zu weit draußen. Zeig auf die Insel oder die Küste.');
+    if (id === 'meteor' ? Math.max(Math.abs(p.x), Math.abs(p.z)) > 97 : id !== 'tsunami' && Math.hypot(p.x, p.z) > 92) return melde('Das liegt zu weit draußen. Zeig auf die Insel oder die Küste.');
     const ok = sim.ereignis(id, p.x, p.z); zielAus(); weiterlaufen();
     if (id === 'meteor') { blick.folge = null; blick.zu(p.x * 0.55, p.z * 0.55, 128, 2.2, { neigung: 0.2, winkel: 0.94 }); if (tempo > 3) setzeTempo(1); }
     if (ok && (EREIGNISSE[id].gruppe || EREIGNISSE[id].schau)) effekte.gewalten.natur.blickfang(id, blick); else if (!ok && (EREIGNISSE[id].gruppe || EREIGNISSE[id].schau)) melde(sim.chronik.at(-1).text);

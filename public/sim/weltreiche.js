@@ -183,6 +183,31 @@ export function weltEreignis(sim, typ, i) {
   else if (typ === 'quelle') { r.ernte = 1.5; r.hunger = 0; g(`${ortMit(name, 'In')} entspringt eine neue Quelle. Die Felder ergrünen.`); } else if (typ === 'engel') { r.glaube = klemme(r.glaube + 0.25); g(`${ortMit(name, 'Über')} erscheint ein Engel. Millionen haben ihn gesehen.`); } else if (typ === 'jungbrunnen') { r.seuche = 0; r.ew *= 1.01; r.stimmung = klemme(r.stimmung + 0.2); g(`${ortMit(name, 'In')} werden die Alten wieder jung.`); } else if (typ === 'leben') { r.ernte = Math.max(r.ernte ?? 1, 1.15); r.stimmung = klemme(r.stimmung + 0.05); g(`${ortMit(name, 'Vor')} schwimmt etwas Kleines, das gestern noch nicht da war. Die Forscher streiten, wer es benennen darf.`); } else return null;
   r.glaube = klemme(r.glaube + 0.14); sim.gottNah = 1; sim.zaehler[['manna', 'funke', 'quelle', 'engel', 'jungbrunnen', 'leben'].includes(typ) ? 'segen' : 'zorn']++; return r;
 }
+// Ein Meteorit an jeder beliebigen Stelle der Erde: ins offene Meer, auf leeres Land oder aufs Eis.
+// d: erdfeste Richtung des Einschlags, i: das Land dort oder null. Bewohnte Länder in der Nähe trifft die Druckwelle oder die Flutwelle
+const OZEAN = (b, l) => b > 66 ? 'das Nordpolarmeer' : b < -60 ? 'das Südpolarmeer' : (l > -100 && l < 20 && (b > 8 || l > -70)) ? 'den Atlantik' : (l >= 20 && l < 120 && b < 24) ? 'den Indischen Ozean' : 'den Pazifik';
+export function wo(d, i) {
+  const b = Math.asin(klemme(d[2], -1, 1)) * 180 / Math.PI, l = Math.atan2(d[1], d[0]) * 180 / Math.PI;
+  if (i !== null && i !== undefined) return { land: REGIONEN[i].name };
+  if (b < -63) return { eis: 'auf das Eis der Antarktis' };
+  if (b > 59 && b < 84 && l > -58 && l < -18) return { eis: 'auf das Eis Grönlands' };
+  return { meer: OZEAN(b, l) };
+}
+export function fernerEinschlag(sim, d, i = null) {
+  const o = wo(d, i), meer = !!o.meer; let tote = 0, laender = 0;
+  REGIONEN.forEach((g, k) => { const r = sim.erde.regionen[k], w = winkel(d, g.dir); if (!r || w > 0.6) return; const vor = r.ew; r.ew *= 1 - (meer ? 0.06 : 0.14) * (1 - w / 0.6); tote += (vor - r.ew) * 1e6; laender++; r.stimmung = klemme(r.stimmung - 0.12); r.glaube = klemme(r.glaube + 0.1); });
+  if (!sim.effekte.some((e) => e.typ === 'impaktwinter')) sim.effekte.push({ typ: 'impaktwinter', x: 0, z: 0, r: 0, rest: 800, dauer: 800 });
+  const opfer = tote >= 1 ? ` ${laender === 1 ? 'Ein Land' : `${laender} Länder`} in der Nähe ${laender === 1 ? 'verliert' : 'verlieren'} ${grosseZahl(tote)} Menschen.` : '';
+  const text = meer ? `Ein Meteorit stürzt ${o.meer.startsWith('das ') ? `ins ${o.meer.slice(4)}` : `in ${o.meer}`}. Eine Riesenwelle läuft über das Meer, Dampf und Staub ziehen um die ganze Erde.${opfer}`
+    : o.eis ? `Ein Meteorit schlägt ${o.eis} ein. Eis und Staub ziehen um die ganze Erde.${opfer}`
+    : `Ein Meteorit schlägt ${ortMit(o.land, 'in')} ein. Dort lebt niemand, doch der Staub zieht um die ganze Erde.${opfer}`;
+  sim.schreibe(text, 'zorn'); sim.gottNah = 1; sim.zaehler.zorn++;
+  // Die Flutwelle erreicht die Insel, wenn der Einschlag nah genug im Meer liegt. Lokal: x = Osten, -z = Norden
+  let welle = null; const zurInsel = winkel(d, INSEL);
+  if (meer && zurInsel < 0.4) { const ost = [-INSEL[1], INSEL[0], 0], lo = Math.hypot(ost[0], ost[1]) || 1; ost[0] /= lo; ost[1] /= lo; const nord = [INSEL[1] * ost[2] - INSEL[2] * ost[1], INSEL[2] * ost[0] - INSEL[0] * ost[2], INSEL[0] * ost[1] - INSEL[1] * ost[0]], v = [d[0] - INSEL[0], d[1] - INSEL[1], d[2] - INSEL[2]], x = v[0] * ost[0] + v[1] * ost[1] + v[2] * ost[2], n = v[0] * nord[0] + v[1] * nord[1] + v[2] * nord[2], l = Math.hypot(x, n) || 1; welle = { x: Math.round(90 * x / l), z: Math.round(-90 * n / l) }; }
+  if (welle) sim.schreibe('Die Welle rollt auf die Insel zu.', 'zorn');
+  return { typ: 'meteor', meer, text: welle ? `${text} Die Welle rollt auf die Insel zu.` : text, welle, tote };
+}
 // Ereignisse, die die ganze Erde treffen
 export function weltweit(sim, typ) {
   const x = { eiszeit: 0.04, duerre: 0.02, flut: 0.012, klimawandel: 0, beben: 0.002, vulkan: 0.0005, hurrikan: 0.001, hagel: 0.0002, heuschrecken: 0.0005, gewitter: 0.0001, finsternis: 0, sonnensturm: 0.0002 }[typ]; if (typ === 'hagel' || typ === 'heuschrecken') for (const r of sim.erde.regionen) if (r) r.ernte = (r.ernte ?? 1) * 0.75; if (typ === 'ernte') for (const r of sim.erde.regionen) if (r) { r.ernte = 1.6; r.hunger = 0; } if (x === undefined) { if (['regen', 'fruchtbarkeit', 'heilung', 'ernte', 'regenbogen', 'sternschnuppen'].includes(typ)) for (const r of sim.erde.regionen) if (r) { r.stimmung = klemme(r.stimmung + 0.08); if (typ === 'heilung') r.seuche = 0; } return; }

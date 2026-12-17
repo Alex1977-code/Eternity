@@ -50,12 +50,17 @@ export function palmenForm() {
   const nuss = [0, 1, 2, 3].map((i) => new THREE.SphereGeometry(0.06, 7, 5).translate(0.42 + Math.cos(i * 1.7) * 0.1, 2.24, Math.sin(i * 1.7) * 0.1));
   return { holz: mergeGeometries([ast(pkt, 8), ...nuss]), laub: mergeGeometries(laub) };
 }
-const wind = (st) => `{ vec4 w = instanceMatrix * vec4(transformed, 1.0); float b = sin(uZeit * 1.1 + w.x * 0.35 + w.z * 0.27) * 0.6 + sin(uZeit * 2.7 + w.x * 1.1 + w.y) * 0.3; transformed.x += b * ${st} * max(position.y, 0.0); transformed.z += b * ${st} * 0.5 * max(position.y, 0.0); }`;
+// Wind: Laub und Halme zittern, im Sturm biegt sich der ganze Baum mit der Höhe in den Wind, am Tornado im Kreis herum.
+// Die Biegung rechnet in Weltmaßen und mit der Höhe über dem Fuß, damit Stamm und Krone desselben Baums zusammenbleiben
+const wind = (st) => `{ vec4 w = instanceMatrix * vec4(transformed, 1.0); vec3 fuss = instanceMatrix[3].xyz; float hw = max(w.y - fuss.y, 0.0), s = uSturm.x; vec2 rel = w.xz - uWirbel.xy; float dw = max(length(rel), 0.6), tw = uWirbel.w * smoothstep(uWirbel.z, uWirbel.z * 0.2, dw), wild = min(1.4, s + tw);
+    float b = sin(uZeit * (1.1 + 2.6 * wild) + w.x * 0.35 + w.z * 0.27) * 0.6 + sin(uZeit * (2.7 + 6.0 * wild) + w.x * 1.1 + w.y) * 0.3, z = 1.0 + 5.0 * wild; transformed.x += b * ${st} * z * max(position.y, 0.0); transformed.z += b * ${st} * 0.5 * z * max(position.y, 0.0);
+    if (wild > 0.01) { float boe = 0.7 + 0.3 * sin(uZeit * 1.7 + fuss.x * 0.11 + fuss.z * 0.07) * sin(uZeit * 0.63 + fuss.z * 0.05); vec2 schub = uSturm.yz * s * boe + (vec2(-rel.y, rel.x) * 0.85 - rel * 0.45) / dw * tw * (0.8 + 0.2 * sin(uZeit * 5.0 + dw)); vec2 bg = schub * min(hw * hw * 0.045, 2.4);
+      vec3 off = vec3(bg.x, -0.25 * dot(bg, bg) / max(hw, 1.0), bg.y), ax = instanceMatrix[0].xyz, ay = instanceMatrix[1].xyz, az = instanceMatrix[2].xyz; transformed += vec3(dot(off, ax) / dot(ax, ax), dot(off, ay) / dot(ay, ay), dot(off, az) / dot(az, az)); } }`;
 export function laubMaterial(bild, st, trocken = 0.5) {
   const m = new THREE.MeshStandardMaterial({ map: bild(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.72, vertexColors: true, envMapIntensity: 0.5 });
   m.onBeforeCompile = (s) => {
-    for (const k of ['uEis', 'uZeit', 'uWarm', 'uSonne', 'uNacht', 'uNass']) s.uniforms[k] = U[k];
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; varying vec3 vOrt;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st)} vOrt = instanceMatrix[3].xyz;`);
+    for (const k of ['uEis', 'uZeit', 'uWarm', 'uSonne', 'uNacht', 'uNass', 'uSturm', 'uWirbel']) s.uniforms[k] = U[k];
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; uniform vec4 uSturm, uWirbel; varying vec3 vOrt;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st)} vOrt = instanceMatrix[3].xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uWarm, uNacht, uNass; uniform vec3 uSonne; varying vec3 vOrt; ${RAUSCHEN}`)
       // Blattnormalen nicht mit der Rückseite umdrehen: Laub soll wie eine Masse beleuchtet werden
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
@@ -111,8 +116,8 @@ vec3 jahreszeit(vec3 c, vec3 ort, vec3 p, float mass){ float g = uJahr.x; for (i
 // Blattfarbe je Baum leicht verschieden, Sonne scheint durchs Laub, Schnee und Hitze wirken
 function laubShader(s, st, durch, jahr = 1) {
   s.uniforms.uJahr = U.uJahr; s.uniforms.uGarten = U.uGarten;
-  for (const k of ['uEis', 'uZeit', 'uWarm', 'uSonne', 'uNacht', 'uNass', 'uDunkel', 'uFinster']) s.uniforms[k] = U[k];
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; varying vec3 vOrt, vWeltP;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st)} vOrt = instanceMatrix[3].xyz; vWeltP = (instanceMatrix * vec4(transformed, 1.0)).xyz;`);
+  for (const k of ['uEis', 'uZeit', 'uWarm', 'uSonne', 'uNacht', 'uNass', 'uDunkel', 'uFinster', 'uSturm', 'uWirbel']) s.uniforms[k] = U[k];
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; uniform vec4 uSturm, uWirbel; varying vec3 vOrt, vWeltP;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st)} vOrt = instanceMatrix[3].xyz; vWeltP = (instanceMatrix * vec4(transformed, 1.0)).xyz;`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uEis, uWarm, uNacht, uNass, uDunkel, uFinster; uniform vec3 uSonne; varying vec3 vOrt, vWeltP; ${RAUSCHEN} ${JAHR}`)
     .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;\n#ifdef USE_NORMALMAP_TANGENTSPACE\n mat3 tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);\n#endif')
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -134,7 +139,7 @@ export function halmFoto(bild, st) {
 }
 export function holzFoto(bild, relief = null, st = 0.004) {
   const m = new THREE.MeshStandardMaterial({ map: bild, normalMap: relief, roughness: 0.94 });
-  m.onBeforeCompile = (s) => { s.uniforms.uZeit = U.uZeit; s.uniforms.uEis = U.uEis; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; varying float vOben;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st.toFixed(4))} vOben = normalize(mat3(instanceMatrix) * normal).y;`);
+  m.onBeforeCompile = (s) => { s.uniforms.uZeit = U.uZeit; s.uniforms.uEis = U.uEis; s.uniforms.uSturm = U.uSturm; s.uniforms.uWirbel = U.uWirbel; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uZeit; uniform vec4 uSturm, uWirbel; varying float vOben;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind(st.toFixed(4))} vOben = normalize(mat3(instanceMatrix) * normal).y;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEis; varying float vOben;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * 0.9, vec3(0.48, 0.52, 0.57), uEis * smoothstep(0.0, 0.6, vOben));'); };
   return mitSchein(m, 0.5, `holz${st}`);
 }

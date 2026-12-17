@@ -56,3 +56,18 @@ test('Leben säen aus dem All meldet sich mit einem eigenen Satz, und Texte pass
   for (const id of Object.keys(EREIGNISSE).filter((k) => EREIGNISSE[k].ziel)) { const s = frisch(); s.erde.regionen[3] ||= { ew: 4, glaube: 0.4, stimmung: 0.5, reich: 0, ernte: 1, hunger: 0, seuche: 0, druck: 0 }; const n = s.chronik.length; assert.ok(s.ereignis(id, 0, 0, 3), `${id} tut aus der Ferne nichts`); assert.ok(s.chronik.length > n || s.chronik.length >= 60, id); if (id === 'leben') assert.match(s.chronik.at(-1).text, /schwimmt etwas Kleines/); }
   const s = frisch(); s.ereignis('sonnensturm'); laufe(s, 20); assert.ok(!s.wesen.some((w) => /Strom/.test(w.re?.text || '')), 'In der Antike fragt jemand nach dem Strom');
 });
+
+test('Ein Meteorit kann überall einschlagen: im offenen Meer, auf leerem Land, auf dem Eis, und die Welle eines nahen Einschlags rollt zur Insel', async () => {
+  const { fernerEinschlag, REGIONEN } = await import('../public/sim/weltreiche.js');
+  const dir = (b, l) => { const p = b * Math.PI / 180, q = l * Math.PI / 180; return [Math.cos(p) * Math.cos(q), Math.cos(p) * Math.sin(q), Math.sin(p)]; };
+  const s = frisch(); s.effekte = [];
+  const pazifik = fernerEinschlag(s, dir(0, -150)); assert.ok(pazifik.meer && /in den Pazifik/.test(pazifik.text) && !pazifik.welle, pazifik.text);
+  assert.equal(s.effekte.filter((e) => e.typ === 'impaktwinter').length, 1, 'Staub zieht um die Erde');
+  const nah = fernerEinschlag(s, dir(27, -30)); assert.ok(nah.welle && nah.welle.x > 80 && Math.abs(nah.welle.z) < 15, `Der Einschlag liegt im Osten der Insel, die Welle muss von Osten kommen: ${JSON.stringify(nah.welle)}`);
+  assert.ok(/Insel/.test(nah.text));
+  assert.match(fernerEinschlag(s, dir(-80, 0)).text, /Antarktis/); assert.match(fernerEinschlag(s, dir(80, 100)).text, /ins Nordpolarmeer/);
+  const leer = REGIONEN.findIndex((r, i) => !s.erde.regionen[i]); if (leer >= 0) assert.match(fernerEinschlag(s, REGIONEN[leer].dir, leer).text, /lebt niemand/);
+  const bew = REGIONEN.findIndex((r, i) => s.erde.regionen[i]?.ew > 1);
+  if (bew >= 0) { const vor = s.erde.regionen[bew].ew, d = REGIONEN[bew].dir, nebenan = [d[0] + 0.05, d[1] + 0.05, d[2]], l = Math.hypot(...nebenan); const f = fernerEinschlag(s, nebenan.map((x) => x / l)); assert.ok(s.erde.regionen[bew].ew < vor && f.tote > 0, 'Ein Einschlag gleich neben einem bewohnten Land trifft es'); }
+  assert.equal(s.effekte.filter((e) => e.typ === 'impaktwinter').length, 1, 'Mehrere Einschläge türmen keine Winter übereinander');
+});

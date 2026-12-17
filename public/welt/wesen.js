@@ -14,8 +14,16 @@ import { GUETE } from './guete.js';
 import { alsTier } from '../sim/wille.js';
 import { trocken } from './wille.js';
 import { mitSchein } from './schein.js';
+import { N } from './phaenomene.js';
 
 const TAU = Math.PI * 2, { clamp, smoothstep } = THREE.MathUtils, MODELLE = { ...S.MODELLE, ...T.MODELLE }, BILD = { ...S.BILD, ...T.BILD };
+// Wo die Wasserfläche gerade gezeichnet ist, ohne Erdkrümmung: dieselbe Rechnung wie ERDE_V in erde.js, mit Seegang, Tsunami und Strudel. Schwimmer bleiben darunter
+export function spiegel(x, z) {
+  const w = U.uWelle.value, f = Math.hypot(x, z), nah = 1 - smoothstep(f, 130, 420), t = U.uZeit.value; let hub = U.uMeer.value * nah + nah * (1 - 0.75 * U.uLandOrt.value) * (Math.sin(x * 0.35 + t * 0.9) * 0.05 + Math.sin(z * 0.28 - t * 0.7) * 0.05);
+  if (w.w > 0) { const d = x * w.x + z * w.y - w.z, q = (z * w.x - x * w.y) / 120; hub += w.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)) * Math.exp(-q * q) * nah; }
+  const s = N.uStrudel.value; if (s.w > 0) { const k = Math.hypot(x - s.x, z - s.y) / s.z; hub -= s.w * Math.exp(-k * k * 9) * nah - 0.16 * (1 - smoothstep(k, 0.8, 1.3)) * smoothstep(k, 0.3, 0.7) * nah; }
+  return hub;
+}
 
 // Gangtafel als Textur: Der Shader mischt zwischen Phasen und Ausschlägen. uUhr steht in der Pause still.
 const GU = { uGang: { value: null }, uKnochen: { value: KNOCHEN }, uUhr: { value: 0 }, uLiege: { value: LIEGE }, uGlut: { value: 1 } };
@@ -188,11 +196,12 @@ const FISCH = { gang: 'schwimm', schritt: 1.25 }, OHNE = { masz: 0.5, ton: [0.1,
 
 export class WesenBild {
   constructor(szene) {
-    GU.uGang.value ||= gangtafel(); this.szene = szene; this.netze = {}; this.tiefe = schattenMaterial(); const z = zelle(), k = kolonie(), mz = material('zelle'), mh = hautMaterial(), sch = material('schuppen'), ha = material('haut'), fe = material('fell');
+    GU.uGang.value ||= gangtafel(); this.szene = szene; this.netze = {}; this.tiefe = schattenMaterial(); const z = zelle(), k = kolonie(), mz = material('zelle'), mh = hautMaterial(), sch = T.tierMaterial(material('schuppen'), 'fisch'), ha = material('haut'), fe = material('fell');
     const netz = (name, g, m, schatten = true, zahl = 96) => this._netz(name, g, m, schatten, zahl);
     netz('zelleKern', z.kern, mz, false); netz('kolonieKern', k.kern, mz, false); netz('zelleHaut', z.haut, mh, false); netz('kolonieHaut', k.haut, mh, false);
     // Jede Gestalt zweimal: fein für nah, grob für fern. Es ist immer dasselbe eine Tier
-    netz('fisch', fisch(), sch); netz('fischFern', fisch(2.4), sch, true, 128); netz('amphibie', amphibie(), ha); netz('amphibieFern', amphibie(2.5), ha, true, 128); netz('saeuger', saeuger(), fe); netz('saeugerFern', saeuger(2.5), fe, true, 128); this.fell = fe;
+    netz('fisch', fisch(), sch); { const g = this.netze.fisch.g; g.computeBoundingBox(); this.fischOben = g.boundingBox.max.y; }      // bis zur Spitze der Rückenflosse
+    netz('fischFern', fisch(2.4), sch, true, 128); netz('amphibie', amphibie(), ha); netz('amphibieFern', amphibie(2.5), ha, true, 128); netz('saeuger', saeuger(), fe); netz('saeugerFern', saeuger(2.5), fe, true, 128); this.fell = fe;
     this.menschen = new Figuren(szene, { mensch: material('mensch'), licht: lichtMaterial(), schatten: schattenMaterial(false, true) });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.9, depthTest: false }));
     this.ring.renderOrder = 9; this.ring.visible = false; szene.add(this.ring);
@@ -290,8 +299,9 @@ export class WesenBild {
       // Höhe in der Luft oder im Wasser, weich verfolgt; die Nase zeigt entlang der wirklichen Bahn
       const b = BA.hoehe ?? 6.5, boden = h - M.tief * k * 0.8 + 0.05, hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; let soll; const sitzt = fliegt && hl < 0.08 && o.tempo < 0.05, rastet = sitzt ? 1 : 0;
       if (fliegt) { const c = Math.cos(st.r) * 2.2, s = Math.sin(st.r) * 2.2, D = this.zufall?.bauten, dach = D ? Math.max(D.dach(x, z), D.dach(x + c, z + s), D.dach(x + 2 * c, z + 2 * s)) : -99, berg = Math.max(w.h(x + c, z + s), w.h(x + 2 * c, z + 2 * s)), grund = Math.max(h, meer, sitzt ? -99 : Math.max(dach - 1.0, berg - 0.6)); soll = sitzt ? grund - M.tief * k * 0.75 : Math.max(Math.max(h, meer + 1) * 0.6 + (b + ((o.id % 5) * 0.9 + Math.sin(t * 0.45) * 1.5) * b / 6.5) * (o.ich ? 0.5 + 0.75 * st.hoehe : 1), grund + 2.2); }
-      else { const auf = BA.gang === 'wal' ? smoothstep(Math.sin(t * 0.22), 0.72, 0.97) : 0, d = (BA.tiefe ?? 0.5) * (o.ich ? 1.5 - st.hoehe : 1); soll = meer - d * (1 - auf) + auf * 0.12 * k + Math.sin(t * 0.9) * Math.min(0.08, d * 0.3); }
-      const alt = st.y; st.y = st.neu ? soll : soll + (st.y - soll) * Math.exp(-dt * (fliegt ? (sitzt ? 1.1 : 1.6) : 2.2)); if (fliegt) { if (!sitzt && st.y < Math.max(h, meer) + 1.3) st.y += Math.min(1, dt * 2) * (Math.max(h, meer) + 1.3 - st.y); st.y = Math.max(st.y, Math.max(h, meer) - M.tief * k * 0.75); } else st.y = Math.max(st.y, boden); yy = st.y; const nah = fliegt && sitzt ? 1 - smoothstep(st.y - soll, 0.1, 0.7) : 0; liegt = nah;
+      // Schwimmer: Die Körpermitte liegt tiefe unter dem Spiegel, und der ganze Leib samt Flossen bleibt unter der gezeichneten Wasserfläche, auch geneigt und im Seegang. Nur der Wal taucht zum Atmen auf
+      let decke = 99; if (!fliegt) { const auf = BA.gang === 'wal' ? smoothstep(Math.sin(t * 0.22), 0.72, 0.97) : 0, d = (BA.tiefe ?? 0.5) * (o.ich ? 1.5 - st.hoehe : 1), oben = (M.hoch + Math.max(M.vorn, -M.hinten) * Math.abs(Math.sin(st.neig)) + M.breit * Math.abs(Math.sin(st.roll))) * k; soll = meer - d * (1 - auf) + auf * 0.12 * k + Math.sin(t * 0.9) * Math.min(0.08, d * 0.3); if (h < meer && !trocken(x, z)) decke = spiegel(x, z) - oben - 0.03 + auf * (oben + 0.12 * k); soll = Math.min(soll, decke); }
+      const alt = st.y; st.y = st.neu ? soll : soll + (st.y - soll) * Math.exp(-dt * (fliegt ? (sitzt ? 1.1 : 1.6) : 2.2)); if (fliegt) { if (!sitzt && st.y < Math.max(h, meer) + 1.3) st.y += Math.min(1, dt * 2) * (Math.max(h, meer) + 1.3 - st.y); st.y = Math.max(st.y, Math.max(h, meer) - M.tief * k * 0.75); } else st.y = Math.min(Math.max(st.y, boden), decke); yy = st.y; const nah = fliegt && sitzt ? 1 - smoothstep(st.y - soll, 0.1, 0.7) : 0; liegt = nah;
       if (dt) { const g1 = 1 - Math.exp(-dt * 4), bank = BA.gang === 'krake' || BA.gang === 'qualle' ? 0 : fliegt ? 0.95 : 0.35; st.neig += (clamp(-Math.atan2((st.y - alt) / dt, Math.max(0.6, st.v)) * 0.8, -0.5, 0.5) * (1 - nah) - st.neig) * g1;
         // Schräglage wie bei jedem Flieger: tan = v · Drehrate / Schwerkraft. Dreht der Blick nach r+, liegt die Kurve auf der Seite −x, also muss +x steigen: roll > 0
         st.roll += (clamp(Math.atan(st.v * st.w / 9.8 * 1.3) * bank * 1.4, -0.9, 0.9) * (1 - nah) - st.roll) * g1; }
@@ -311,8 +321,7 @@ export class WesenBild {
   _tier(sim, o, st, x, z, auswahl, schaf = false) {
     const { uhr, dt, meer, welle: we, lupe, nacht } = this.B, w = sim.welt, g = o.gene, gr = g[G.GROESSE], h = w.h(x, z), jung = Math.min(1, 0.5 + o.alter / 160), imWasser = h < meer && !trocken(x, z), t = uhr + o.id * 1.7, f = schaf || o.art === 'vieh' ? 4 : Math.min(o.form, 5), kr = kruemmung(x, z), c = this.c;
     if (f === 5) { this.menschen.zeige(sim, o, st, null, x, z); if (o.id === auswahl) this._ring(st.ort.x, st.ort.y, st.ort.z, 0.75 * lupe); return; }
-    let y = kr + (imWasser ? meer : h), k = jung * lupe, neig = 0, roll = 0, breit = 1, hoch = 1, lang = 1, name, haut = null, kopf = 0, liegt = 0, zahm = schaf || o.art === 'vieh' || o.zahm !== undefined && o.zahm !== null;
-    if (imWasser && we.w > 0) { const d = x * we.x + z * we.y - we.z; y += we.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)); }
+    let y = kr + (imWasser ? spiegel(x, z) : h), k = jung * lupe, neig = 0, roll = 0, breit = 1, hoch = 1, lang = 1, name, haut = null, kopf = 0, liegt = 0, zahm = schaf || o.art === 'vieh' || o.zahm !== undefined && o.zahm !== null;
     const art = this.arten.get(o.sippe), ton = farbton(g, art), zier = g[G.ZIER], eigen = (Math.abs(o.sippe) * 0.618) % 1, lage = schaf ? FREI : tierLage(o), s3 = 1 - Math.exp(-dt * 2); if (st.neu) st.liegt = lage[0]; st.liegt += (lage[0] - st.liegt) * s3; st.kopf += (lage[1] - st.kopf) * s3;
     if (f < 2) c.setHSL(0.12 + g[G.FARBE] * 0.5, 0.62, 0.48); else if (f === 2) c.setHSL(ton, 0.38 + zier * 0.5, 0.42); else if (f === 3) c.setHSL(0.23 - 0.17 * Math.cos(ton * 6.28318), 0.48 + zier * 0.2, 0.17 + eigen * 0.1); else c.setHSL(0.0775 - 0.0425 * Math.cos(ton * 6.28318), 0.42 + zier * 0.25, 0.1 + eigen * 0.2);
     if (f > 1) { haut = zeichnung.setRGB(Math.abs(o.sippe * 7) % 4, 0.5 + 0.45 * zier, zier); breit = 0.84 + 0.3 * g[G.MUSKEL]; hoch = 0.9 + 0.26 * g[G.KOST] * g[G.LAND]; lang = 0.95 + 0.22 * g[G.JAGD]; }
@@ -322,7 +331,7 @@ export class WesenBild {
     }
     let wind = 0, laenge;
     if (f === 2) {
-      k *= 0.62 + gr * 0.7; const hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; y = kr + Math.max(y - kr - 0.07 * (o.ich ? 2.4 - 1.8 * st.hoehe : 1) + Math.sin(t * 2) * 0.05, h + 0.16 * k); name = 'fisch'; laenge = 1.2 * k; gehe(st, x, z, o.r, null, FISCH, k, clamp(Math.sqrt(1 / k), 0.8, 1.6), 0.5 * k, dt); roll = clamp(st.w * 0.05, -0.25, 0.25); wind = 0.35 + st.g * 0.55;
+      k *= 0.62 + gr * 0.7; const hl = hoehenlage(o); st.hoehe += (hl - st.hoehe) * s3; const decke = y - kr - this.fischOben * k - 0.03; y = kr + (imWasser ? Math.min(decke, Math.max(decke - 0.07 * (o.ich ? 2.4 - 1.8 * st.hoehe : 1) + (Math.sin(t * 2) - 1) * 0.04, h + 0.16 * k)) : Math.max(y - kr - 0.07, h + 0.16 * k)); name = 'fisch';      // ganz unter der Wasserfläche, auch die Rückenflosse; wo es zu flach ist, lieber am Grund als darüber laenge = 1.2 * k; gehe(st, x, z, o.r, null, FISCH, k, clamp(Math.sqrt(1 / k), 0.8, 1.6), 0.5 * k, dt); roll = clamp(st.w * 0.05, -0.25, 0.25); wind = 0.35 + st.g * 0.55;
       if (h > meer + 0.05) { const zap = Math.max(0, Math.sin(t * 1.7)) ** 3, a = clamp((h - meer) / 0.15, 0, 1); roll += (1.42 - roll + Math.sin(t * 23) * 0.22 * zap) * a; y = kr + Math.max(y - kr + (h + 0.09 * k - y + kr) * a, h + 0.07 * k) + Math.abs(Math.sin(t * 11.5)) * 0.09 * k * zap * a; wind = 0.3 + zap * 0.9; }      // gestrandet: liegt auf der Seite und zappelt
     } else if (f === 3) {
       k *= 0.5 + gr * 0.6; if (imWasser) { const tief = y - kr - 0.17 * k; y = kr + Math.max(h, tief); kopf = clamp((tief - h) / (0.12 * k), 0, 1); } else y -= 0.035 * k * st.liegt; name = 'amphibie'; laenge = 1.6 * k; gehe(st, x, z, o.r, 'amphibie', null, k, clamp(Math.sqrt(0.8 / k), 0.8, 1.6), 0.3 * k, dt); wind = 0.12 + st.g * (0.3 + 0.5 * kopf);

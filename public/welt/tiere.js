@@ -639,9 +639,9 @@ export const MUSTER = {
   adler: /* glsl */`if (!tg_teil(c, falte, rauh, tg_v.z)) { tg_vogel(c, falte, rauh, vec4(0.17, 0.135, 0.10, 0.6), 0.0); if (tg_v.z < 4.5) { float b = n3(vec3(tg_v.x * 13.0, tg_v.y * 1.5, tg_v.w)); c *= 1.0 - 0.28 * smoothstep(0.52, 0.66, b) * (gl_FrontFacing ? 0.5 : 1.0); } } else if (tg_v.z > 2.5 && tg_v.w < 0.5) { float nl = smoothstep(0.0034, 0.002, length((vObj.yz - vec2(0.103, 0.397)) * vec2(1.0, 0.8))); c = mix(c, vec3(0.03, 0.015, 0.0), nl); }`,
 };
 // 'durchsichtig': halbdurchlässiges Material (die Zeichnung setzt diffuseColor.a), 'beidseitig': dünne Flächen wie Federn
-export const MATERIAL = { qualle: 'durchsichtig', krake: 'beidseitig', urvogel: 'beidseitig', moewe: 'beidseitig', adler: 'beidseitig' };
+export const MATERIAL = { qualle: 'durchsichtig', krake: 'beidseitig', fisch: 'beidseitig', urvogel: 'beidseitig', moewe: 'beidseitig', adler: 'beidseitig' };
 const GLANZ = { urvogel: 0.45, moewe: 0.35, adler: 0.3, echse: 0.6, krake: 0.7, schildkroete: 0.7, hai: 0.8 };       // Federn und trockene Haut spiegeln schwächer als Wasser, sonst werden dunkle Tiere grau
-const IM_WASSER = new Set(['qualle', 'krake', 'hai', 'schildkroete', 'wal', 'meer']);
+const IM_WASSER = new Set(['qualle', 'krake', 'hai', 'schildkroete', 'wal', 'meer', 'fisch']);      // fisch: die Fische aus wesen.js, ganz getaucht
 
 // Ergänzt das Material aus wesen.js um Kopf, Seiten und Wasser. Das Meer ist undurchsichtig gezeichnet, deshalb wären getauchte Tiere unsichtbar:
 // Was unter dem Spiegel liegt, rückt im Tiefenpuffer gestaffelt bis knapp über die Wasserfläche (Nahes bleibt vor Fernem, deshalb rückt auch der Teil über Wasser etwas mit) und wird so verschluckt und überstrahlt, wie es das Meer mit seinem Grund tut.

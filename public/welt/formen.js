@@ -92,7 +92,11 @@ export function buntMaterial(mehr = {}) {
           vHaus = fract(instanceMatrix[3].x * 0.731 + instanceMatrix[3].z * 0.417);
         #endif
         #ifdef USE_BATCHING
-          { float bi = getIndirectIndex(gl_DrawID); mat4 bm = getBatchingMatrix(bi); vHaus = fract(bm[3].x * 0.731 + bm[3].z * 0.417); }
+          { float bi = getIndirectIndex(gl_DrawID); mat4 bm = getBatchingMatrix(bi); vHaus = fract(bm[3].x * 0.731 + bm[3].z * 0.417);
+          #ifdef WANDERT
+            vHaus = fract(bi * 0.6180339 + 0.21);      // was fährt oder fliegt, behält sein Muster, statt es mit jedem Meter zu wechseln
+          #endif
+          }
         #endif
         vColor = vec4(color.rgb * color.rgb, 1.0);
         #ifdef USE_INSTANCING_COLOR

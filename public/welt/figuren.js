@@ -85,6 +85,8 @@ export class Figuren {
     }
     if (pose.kreis) { const w = t * (pose.kreis > 1.2 ? 1.5 : 1.05) + M.s * 6, b = pose.kreis * 0.5 * jung; zx = cos(w) * b - b; zz = sin(w * 0.93) * b; } else if (pose.schritt) { const c = sin(t * 1.9) * pose.schritt * k * 2; zx = cos(st.r) * c; zz = sin(st.r) * c; } if (pose.dreht) r = o.r + t * pose.dreht; zx += M.wx; zz += M.wz;
     { const g = 1 - Math.exp(-dt * (pose.kreis ? 5 : 3)); M.ox += (zx - M.ox) * g; M.oz += (zz - M.oz) * g; } x += M.ox; z += M.oz;
+    // Wer mitfährt (Ballon, Deck, Boot), wird getragen und macht keine Schritte, auch wenn sein Ort sich bewegt
+    if (bord && bord.x !== undefined && !bord.flucht) { st.x = x; st.z = z; }
     gehe(st, x, z, r, 'mensch', null, k, clamp(Math.sqrt(0.5 / k), 0.7, 1.5), 0.95 * k, dt); if (ph >= 0 && st.g > 0.05) st.ph = ph;
     if (bord && bord.r !== undefined) st.r = r; const h = M.ox || M.oz ? this.boden(x, z) : h0, trocken_ = !deck && trocken(x, z), tief = deck || trocken_ ? -1 : meer - h, kr = kruemmung(x, z), steht = 1 - min(1, st.g * 4);
     // Waten bis zur Brust, dann schwimmen

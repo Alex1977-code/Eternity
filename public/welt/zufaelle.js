@@ -26,7 +26,7 @@ export class ZufallBild {
   // Für den Vorwärmer: alles anlegen, was sonst beim ersten Unglück entstünde
   vorrat() { this._bereit(); return []; }
   _bereit() {
-    if (this.stapel) return; this.mat = mitSchein(buntMaterial({ side: THREE.DoubleSide })); this.stapel = new Stapel(this.szene, this.mat, 220, 90000);
+    if (this.stapel) return; this.mat = buntMaterial({ side: THREE.DoubleSide }); this.mat.defines = { ...this.mat.defines, WANDERT: 1 }; this.mat = mitSchein(this.mat); this.stapel = new Stapel(this.szene, this.mat, 220, 90000);
     const f = this.flammen = this._karten(260, 8, true, `float f = iB.x, t = uZeit * (1.5 + iB.y) + iB.y * 40.0, y = vQ.y, x = (vQ.x - 0.5) * 2.0;
       float n = f2(vec2(x * 1.5 + iB.y * 17.0, y * 1.5 - t * 1.25)), n2b = f2(vec2(x * 3.2 - iB.y * 9.0, y * 3.0 - t * 2.1)); x += (n - 0.47) * (0.35 + 1.3 * y);
       float w = (1.0 - y) * (0.62 + 0.3 * sin(y * 5.0 + iB.y * 6.0)) * smoothstep(-0.02, 0.13, y), k = 1.0 - abs(x) / max(w, 0.02), a = smoothstep(0.0, 0.5, k + (n2b - 0.5) * 1.5 - y * 0.32) * smoothstep(1.0, 0.55, y + (n - 0.5) * 0.7);

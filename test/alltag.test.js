@@ -12,6 +12,7 @@ import { I, streu } from '../public/sim/persoenlichkeit.js';
 import { PLATZ } from '../public/sim/grundriss.js';
 import { fest, karte, schritt } from '../public/sim/wege.js';
 import { loeseZufall } from '../public/sim/zufaelle.js';
+import { registerHooks } from 'node:module';
 
 const { P } = TA, { B, ART } = BZ, STAND = JSON.parse(readFileSync(new URL('./alt-v2.json', import.meta.url), 'utf8')), ALT3 = gunzipSync(readFileSync(new URL('./alt-v3.json.gz', import.meta.url))).toString();
 const leute = (s) => s.wesen.filter((w) => w.volk >= 0 && !w.tot && w.linie !== 1), laufe = (s, n, fn = null) => { for (let i = 0; i < n; i++) { s.schritt(); fn?.(s); } return s; }, pz = (a, b) => `${(100 * a / Math.max(1, b)).toFixed(1)} %`;
@@ -96,6 +97,17 @@ test('Niemand steckt in einer Wand, und der Umweg um die Häuser bleibt klein', 
   t.diagnostic(`${da} von ${alle} Wegen kommen an, im Mittel ${(mehr / da).toFixed(2)}-mal so lang wie die Luftlinie`); assert.ok(alle > 40 && da / alle > 0.97); assert.ok(mehr / da < 1.5);
 });
 
+// Im Browser löst eine Importkarte 'three' auf, hier dieser Haken. So lässt sich nachmessen, was man von einem Haus wirklich sieht
+registerHooks({ resolve: (s, k, weiter) => (s === 'three' ? { url: new URL('../public/vendor/three.module.js', import.meta.url).href, shortCircuit: true } : weiter(s, k)) });
+globalThis.matchMedia ||= () => ({ matches: false, addEventListener() {} });
+test('Niemand läuft sichtbar durch eine Hauswand: gemessen an den Wänden, die das Bild zeichnet, nicht am Platzbedarf', ZEIT, async (t) => {
+  const { DETAIL, fuege } = await import('../public/welt/formen.js'), { bauform, schluessel } = await import('../public/welt/bauten.js'), { massstab } = await import('../public/sim/umriss.js'); Object.assign(DETAIL, { k: 1, fern: false });
+  const KASTEN = new Map(), kasten = (b) => { const k0 = schluessel(b); let k = KASTEN.get(k0); if (k) return k; const p = fuege(bauform({ ...b })).attributes.position.array; k = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.08 && p[i + 1] < 1.7) k = [Math.min(k[0], p[i]), Math.min(k[1], p[i + 2]), Math.max(k[2], p[i]), Math.max(k[3], p[i + 2])]; KASTEN.set(k0, k); return k; };
+  // Steht (x, z) mehr als eine Handbreit in den Wänden eines festen Baus, zwischen Knöchel und Kopf?
+  const inWand = (s, x, z) => s.voelker.some((v) => v.haeuser.some((b) => { if (!fest(b) || (b.bau ?? 1) < 0.3 || (b.x - x) ** 2 + (b.z - z) ** 2 > 36) return false; const g = massstab(b), c = Math.cos(b.rot), n = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, u = (dx * c - dz * n) / g, w = (dx * n + dz * c) / g, k = kasten(b); return u > k[0] + 0.12 && u < k[2] - 0.12 && w > k[1] + 0.12 && w < k[3] - 0.12; }));
+  const s = dorf(); let n = 0, wand = 0; laufe(s, 450, () => { if (s.takt % 3) return; const an = new Set(s.fahrten.flatMap((f) => f.an)), rolle = new Set(); for (const z of s.zufaelle) for (const k in z.rollen) if (['drin', 'unterwegs', 'bord'].includes(z.rollen[k].r) || z.rollen[k].drin || z.rollen[k].rudert) rolle.add(+k); for (const w of leute(s)) { if (w.drin || an.has(w.id) || rolle.has(w.id)) continue; n++; if (inWand(s, w.x, w.z)) wand++; } });
+  t.diagnostic(`in einer sichtbaren Wand ${pz(wand, n)} von ${n}`); assert.ok(n > 10000 && wand / n < 0.002, `${wand} von ${n}`);
+});
 test('Schiffbruch weitab jeder Küste: Ohne Ufer, Boot und Helfer geht die Geschichte trotzdem zu Ende', ZEIT, () => {
   for (const [boot, helfer] of [[true, true], [true, false], [false, true], [false, false]]) {
     const s = dorf(); s.zuf.klein = s.zuf.gross = s.zuf.fahrtAb = 1e9; s.fahrten = []; const z = loeseZufall(s, 'schiffbruch'); assert.ok(z); z.st = 3; z.phase = 1; z.x = 95; z.z = 95; z.ufer = null; let n = 0;

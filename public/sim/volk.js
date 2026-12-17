@@ -16,10 +16,10 @@ import { lebeCharaktere, willenskraft } from './charakter.js';
 import { sinne, lehre, frage, baueKoerper, bund } from './nachher.js';
 import { I, geschick, lernkraft, werdePerson, erfahrenAlle } from './persoenlichkeit.js';
 import { alltag, neigung, pausiert, raste, trefft, wecke, verbrauch, schlaeft, andachtszeit, unterbrich, tatDauer, geschafft, arbeitsort, fischt, beruf, KIND, LEBENSTEMPO } from './tagesablauf.js';
-import { imGespraech, beziehungsNeigung, zielPerson, lohnZuschlag, arbeitsFaktor, elternpaar, wirdEltern, vorhabenVon, VORHABEN, stelleVor, verwandt, finde, ERWACHSEN } from './beziehungen.js';
+import { B, imGespraech, beziehungsNeigung, zielPerson, lohnZuschlag, arbeitsFaktor, elternpaar, wirdEltern, vorhabenVon, VORHABEN, stelleVor, verwandt, finde, ERWACHSEN } from './beziehungen.js';
 import { wahrnehmungsNeigung } from './wahrnehmung.js';
 import { AUFWAND, altarFuer, baustelle, bautempo, bauplatz, ersterOrt, ergaenzeOrte, fertig, gibHeim, heimat, lebeSiedlung, ortVon, plane, platzFuerVolk, naechsterBau, reiseweg, stelleAltaere, wohnraum } from './siedlung.js';
-import { schritt, tritHeraus } from './wege.js';
+import { schritt, tritHeraus, vorbei, WEG } from './wege.js';
 import { neigung as himmelsneigung, lohn as himmelslohn, gefuehrt } from './wille.js';
 export { bauplatz, plane };
 import { schliesseAn } from './siedlung.js';
@@ -188,6 +188,7 @@ function reise(sim, w, v) {
   if (p[2]) { const t = Math.min(d, 0.24 + w.gene[G.MUSKEL] * 0.1); w.x += dx / d * t; w.z += dz / d * t; w.r = Math.atan2(dz, dx); w.tempo = t; return false; }
   w.zx = p[0]; w.zz = p[1]; const da = schreite(sim, w); if (!da && v.bauten?.bahnhof) schreite(sim, w); w.zx = zx; w.zz = zz; if (da) w.pfad = undefined; return false;
 }
+const UMWEG = 0.56;      // so viel zählt ein Umwegtakt zur Arbeit (0,28: nur Weg, 1: wie Arbeit). Abgeglichen an der Vollendung über 14 Startwerte, damit die Zeitalter so lange dauern wie vor den echten Grundrissen
 const schreite = (sim, w) => schritt(sim, w, w.zx, w.zz, (0.2 + w.gene[G.MUSKEL] * 0.1) * (w.krank ? 0.5 : 1));
 
 // Innehalten und zeigen, was Gottes Tat auslöst
@@ -218,6 +219,7 @@ function andacht(sim, v) {
     return;
   }
   v.naechsteAndacht ??= sim.takt + 50;
+  if (v.anlass === 'dank' && (v.mager || 0) > 0.3) return;      // Wer hungert, dankt erst, wenn die Not vorbei ist. Bis dahin wird gesammelt
   if (sim.takt < v.naechsteAndacht || !v.anlass && !v.verlangt && !andachtszeit(sim, v) || sim.welt.meer > 1.9 || sim.gefahr(v.x, v.z).staerke > 0.1) return;
   v.andacht = ANDACHT; v.andachtNr = (v.andachtNr || 0) + 1; stelleAltaere(v);
   // Je stärker der Glaube, desto öfter
@@ -241,13 +243,19 @@ function betetAn(sim, w, v) {
 }
 
 // Gefahr schlägt jeden Plan: weglaufen, und zwar von ihr weg
+// Auf der Flucht wird nicht geplant: geradeaus, und wo eine Wand im Weg steht, an ihr entlang (vorbei in wege.js)
+function renne(sim, w) {
+  const t = (0.2 + w.gene[G.MUSKEL] * 0.1) * (w.krank ? 0.5 : 1), x = w.x + Math.cos(w.r) * t, z = w.z + Math.sin(w.r) * t, W = sim.welt;
+  if (!vorbei(sim, w, x, z)) { w.tempo = 0; return; } const h = W.h(WEG.x, WEG.z) - W.meer; if (h < -0.35 || h > 15 || !W.drin(WEG.x, WEG.z)) return schreite(sim, w);      // ins Wasser nicht, dann doch mit Plan
+  w.x = WEG.x; w.z = WEG.z; w.tempo = t;
+}
 function rette(sim, w) {
   const g = sim.gefahr(w.x, w.z, w);
   if (g.staerke < 0.12) { w.flieht = false; return false; }
   w.flieht = true; w.angst = Math.max(w.angst, g.staerke); w.tat = -1;
   const s = fluchtnetz(sim, w, g);
   w.zx = w.x + Math.cos(w.r) * 5; w.zz = w.z + Math.sin(w.r) * 5;
-  schreite(sim, w); if (s > 0.5 && sim.takt % 2) schreite(sim, w);
+  renne(sim, w); if (s > 0.5 && sim.takt % 2) renne(sim, w);
   return true;
 }
 // Steigt das Wasser, zählt nur noch der Weg bergauf
@@ -300,7 +308,7 @@ export function lebeMensch(sim, w) {
   const da = gehe(sim, w, v);
   if (w.tat === 5) kaempfe(sim, w, v);
   if (w.tot) return;
-  if (da) w.rest--; else w.rest -= 0.28;
+  if (da) w.rest--; else w.rest -= w.band && w.band[B.SEITE] ? UMWEG : 0.28;      // Wer um Häuser und Felsen herum muss, dem zählt der Umweg mit: Die Wege sind länger, seit Häuser so groß sind, wie man sie sieht
   // Ruft der Tagesplan, ist Feierabend, und es zählt, was bis dahin geschafft ist
   if (w.rest > 0 && !((sim.takt + w.id) % 8 === 0 && unterbrich(sim, w, v))) return;
   const teil = geschafft(w); if (teil < 0.12) { w.tat = -1; w.beute = false; return; }

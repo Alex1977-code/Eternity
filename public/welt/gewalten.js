@@ -4,6 +4,8 @@ import { U, RAUSCHEN } from './gemeinsam.js';
 import { Phaenomene } from './phaenomene.js';
 import { WilleBild } from './wille.js';
 import { baueEngel, engelSchritte } from './engel.js';
+// Blätter, die der Sturm abreißt: grün, gelb, braun
+const LAUB = [[0.16, 0.27, 0.07], [0.30, 0.38, 0.09], [0.52, 0.44, 0.12], [0.40, 0.24, 0.08], [0.22, 0.33, 0.08]];
 
 const z = (a, b) => a + Math.random() * (b - a);
 const STD = 'varying vec3 vP, vN, vB; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position, 1.0); vB = normalize(-m.xyz); gl_Position = projectionMatrix * m; }';
@@ -82,6 +84,8 @@ export class Gewalten {
       if (o.sx === undefined) { o.sx = o.tx; o.sz = o.tz; } const x = o.sx += (o.tx - o.sx) * Math.min(1, dt * 4), q = o.sz += (o.tz - o.sz) * Math.min(1, dt * 4), y = fx.boden(x, q); o.g.position.set(x, y - 0.3, q); const nass = sim.welt.h(x, q) < 0;
       for (let i = 0; i < Math.ceil(dt * 150 * ta); i++) { const a = z(0, 6.3), r = z(0.6, 4.4), v = z(7, 13); fx.rauch.wirf(x + Math.cos(a) * r, y + z(0, 1.4), q + Math.sin(a) * r, -Math.sin(a) * v, z(0.5, 5), Math.cos(a) * v, nass ? [0.8, 0.86, 0.9] : [0.36, 0.30, 0.23], 0.55, z(0.8, 2.6), z(0.6, 1.5), 1.6); }
       for (let i = 0; i < Math.ceil(dt * 46 * ta); i++) { const a = z(0, 6.3), h = z(1, 20), r = 1 + h * 0.2; fx.rauch.wirf(x + Math.cos(a) * r, y + h, q + Math.sin(a) * r, -Math.sin(a) * 16, 4, Math.cos(a) * 16, [0.10, 0.08, 0.06], 0.95, z(0.12, 0.4), z(0.5, 1)); }
+      // Laub und Zweige werden aus dem Umkreis angesaugt und kreisen nach oben
+      if (!nass) for (let i = 0; i < Math.ceil(dt * 70 * ta); i++) { const a = z(0, 6.3), r = z(3, 13), h = z(0.5, 6), v = z(9, 16); fx.rauch.wirf(x + Math.cos(a) * r, y + h, q + Math.sin(a) * r, -Math.sin(a) * v - Math.cos(a) * 3, z(3, 9), Math.cos(a) * v - Math.sin(a) * 3, LAUB[i % LAUB.length], 0.95, z(0.1, 0.26), z(1, 2.2), 0.4); }
       fx.beben = Math.max(fx.beben, 0.4 * ta * Math.exp(-Math.hypot(fx.auge.x - x, fx.auge.z - q) / 40));
     });
     this.plaetze(this.engel, alle('engel'), () => { const o = baueEngel(); this.szene.add(o.g); return o; }, (o, en) => {
@@ -107,7 +111,8 @@ export class Gewalten {
       for (let i = 0; i < 46; i++) fx.glut.wirf(x - vx / n * i * 0.85, h - vy / n * i * 0.85, q - vz / n * i * 0.85, vx, vy, vz, f, 1 - i / 50, 1.7 * (1 - i / 52), 1.1, 0);
     }
     // Hurrikan treibt Gischt und Blätter vor sich her
-    if (sim.sturm > 0.05) { for (let i = 0; i < Math.ceil(dt * 170 * sim.sturm); i++) { const x = kamera.position.x + z(-50, 30), q = kamera.position.z + z(-50, 20), y = fx.boden(x, q); fx.rauch.wirf(x, y + z(0.4, 9), q, z(24, 38), z(-2, 2), z(5, 10), Math.random() < 0.15 ? [0.16, 0.22, 0.07] : [0.72, 0.78, 0.82], 0.35 * Math.exp(-U.uKamHoehe.value / 22), Math.random() < 0.15 ? 0.28 : z(0.7, 2.2), z(0.5, 1.1), 0.2); } fx.beben = Math.max(fx.beben, 0.16 * sim.sturm); }
+    if (sim.sturm > 0.05) { const W = U.uSturm.value; for (let i = 0; i < Math.ceil(dt * 120 * sim.sturm); i++) { const x = kamera.position.x + z(-45, 25), q = kamera.position.z + z(-45, 20); if (sim.welt.h(x, q) < 0.4) continue; const v = z(16, 30); fx.rauch.wirf(x, fx.boden(x, q) + z(1.5, 8), q, W.y * v + z(-3, 3), z(-1.5, 3.5), W.z * v + z(-3, 3), LAUB[i % LAUB.length], 0.95, z(0.1, 0.24), z(1.2, 2.6), 0.15); }
+      for (let i = 0; i < Math.ceil(dt * 170 * sim.sturm); i++) { const x = kamera.position.x + z(-50, 30), q = kamera.position.z + z(-50, 20), y = fx.boden(x, q); fx.rauch.wirf(x, y + z(0.4, 9), q, z(24, 38), z(-2, 2), z(5, 10), Math.random() < 0.15 ? [0.16, 0.22, 0.07] : [0.72, 0.78, 0.82], 0.35 * Math.exp(-U.uKamHoehe.value / 22), Math.random() < 0.15 ? 0.28 : z(0.7, 2.2), z(0.5, 1.1), 0.2); } fx.beben = Math.max(fx.beben, 0.16 * sim.sturm); }
     this.natur.bild(dt, kamera, erde); this.wille.bild(dt, kamera, erde);
   }
 }

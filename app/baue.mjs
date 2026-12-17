@@ -63,6 +63,8 @@ export const versionCode = (d) => +`${d.getFullYear()}${zwei(d.getMonth() + 1)}$
 export function baueWeb(jetzt) {
   const { inhalt, kennung } = stelleZusammen('web', jetzt), ziel = join(FERTIG, 'web'), neu = join(FERTIG, 'web.neu');
   rmSync(neu, { recursive: true, force: true }); for (const [p, b] of inhalt) lege(join(neu, p), b);
+  // Schutz für die Veröffentlichung bei Cloudflare Pages: nur verschlüsselt, nicht in fremde Seiten einbettbar, keine Kamera, kein Mikrofon, kein Standort
+  lege(join(neu, '_headers'), Buffer.from("/*\n  Strict-Transport-Security: max-age=31536000\n  X-Frame-Options: DENY\n  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()\n"));
   tausche(neu, ziel); return { ziel, kennung, zahl: inhalt.size, groesse: [...inhalt.values()].reduce((a, b) => a + b.length, 0) };
 }
 // Unter Windows hält ein Virenscanner oder ein offener Ordner manchmal kurz fest

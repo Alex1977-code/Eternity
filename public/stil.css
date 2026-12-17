@@ -34,6 +34,8 @@ body.zielen #flaeche { cursor: crosshair; }
 #start { position: fixed; left: clamp(24px, 8vw, 130px); bottom: clamp(40px, 13vh, 140px); max-width: 480px; transition: opacity .7s; text-shadow: 0 1px 24px rgb(0 0 0 / .8); }
 #start h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 500; letter-spacing: -.025em; line-height: .9; margin-left: -.04em; }
 #start > p { font: italic 400 clamp(19px, 2vw, 25px)/1.3 'Alegreya', serif; margin: 16px 0 26px; }
+#fassung { position: fixed; right: 14px; bottom: 10px; margin: 0; font: 400 12px 'Alegreya Sans'; color: var(--leise); opacity: .6; pointer-events: none; transition: opacity .7s; }
+body:not(.titel) #fassung { opacity: 0; visibility: hidden; }
 #start #laden { font: 400 15px 'Alegreya Sans'; color: var(--leise); margin: 16px 0 0; min-height: 1.4em; }
 .startknoepfe { display: flex; flex-wrap: wrap; gap: 12px; }
 .startknoepfe button { font-size: 18px; padding: 11px 20px; }

@@ -1,6 +1,7 @@
 // Tiere, wie man sie sieht: Fische bleiben im Wasser, wer schläft, liegt still, Riesen stehen nicht ineinander, und der Stammbaum nennt die richtigen Vorfahren.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { Simulation, ARTEN, G } from '../public/sim/simulation.js';
 import { neueArt, artenTakt } from '../public/sim/arten.js';
 import { I } from '../public/sim/persoenlichkeit.js';
@@ -34,6 +35,45 @@ test('Geht das Meer zurück, schwimmen die Fische mit', () => {
   const l = s.wesen.filter((w) => da.has(w.id)); assert.ok(l.length > 5); assert.deepEqual(l.filter((w) => hoch(s, w) > 0).map((w) => hoch(s, w).toFixed(2)), []);
 });
 
+// Im Browser löst eine Importkarte 'three' auf, hier dieser Haken
+registerHooks({ resolve: (s, k, weiter) => (s === 'three' ? { url: new URL('../public/vendor/three.module.js', import.meta.url).href, shortCircuit: true } : weiter(s, k)) });
+globalThis.matchMedia ||= () => ({ matches: false, addEventListener() {} }); globalThis.innerHeight ||= 900; globalThis.innerWidth ||= 1400;
+test('Fische und Meerestiere bleiben im Bild ganz unter der Wasserfläche, auch im Seegang, bei Tsunami und Strudel; gestrandet liegen sie am Boden', { timeout: 300000 }, async (t) => {
+  const THREE = await import('three'), { WesenBild } = await import('../public/welt/wesen.js'), { U, kruemmung } = await import('../public/welt/gemeinsam.js'), { N } = await import('../public/welt/phaenomene.js');
+  // Die Wasserfläche, wie sie ERDE_V in erde.js zeichnet
+  const glatt = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+  const spiegel = (x, z) => { const w = U.uWelle.value, d = x * w.x + z * w.y - w.z, nah = 1 - glatt(130, 420, Math.hypot(x, z)), q = (z * w.x - x * w.y) / 120, u = U.uZeit.value, S = N.uStrudel.value; let h = U.uMeer.value * nah + w.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)) * Math.exp(-q * q) * nah + nah * (1 - 0.75 * U.uLandOrt.value) * (Math.sin(x * 0.35 + u * 0.9) * 0.05 + Math.sin(z * 0.28 - u * 0.7) * 0.05); if (S.w > 0) { const k = Math.hypot(x - S.x, z - S.y) / S.z; h -= S.w * Math.exp(-k * k * 9) * nah - 0.16 * glatt(1.3, 0.8, k) * glatt(0.3, 0.7, k) * nah; } return h; };
+  const s = stand(2, 4), b = new WesenBild(new THREE.Scene()), kam = new THREE.PerspectiveCamera(42, 1.5, 0.5, 9000), punkte = new Map(), z = {}; let zaehlt = false, land = 0, liegt = 0;
+  kam.position.set(0, 200, 120); kam.lookAt(0, 0, 0); kam.updateMatrixWorld();
+  const oben = (name) => { let l = punkte.get(name); if (!l) punkte.set(name, l = [...b.netze[name].g.attributes.position.array]); return l; };
+  const setze = b._setze.bind(b); b._setze = function (name, ...r) {
+    setze(name, ...r); const art = name.replace('Fern', ''); if (!zaehlt || !['fisch', 'hai', 'qualle', 'krake', 'schildkroete', 'meer'].includes(art)) return;
+    const e = this.m.elements, x = e[12], y = e[13] - kruemmung(x, e[14]), h = s.welt.h(x, e[14]), k = Math.hypot(e[0], e[1], e[2]); if (h > U.uMeer.value + 0.05) { if (art === 'fisch') { land++; if (y - h < 0.25 * k) liegt++; } return; } if (h > U.uMeer.value - 0.05) return;
+    const p = oben(name); let top = -1e9; for (let i = 0; i < p.length; i += 3) top = Math.max(top, e[1] * p[i] + e[5] * p[i + 1] + e[9] * p[i + 2]); const q = z[art] ||= { n: 0, ueber: 0, max: -9 }; q.n++; const d = y + top - spiegel(x, e[14]); if (d > 0.005) q.ueber++; q.max = Math.max(q.max, d);
+  };
+  let u = 0; for (let i = 0; i < 1200; i++) {
+    u += 1 / 30; U.uZeit.value = u; const schritt = i % 3 === 0; if (schritt) { s.schritt(); s.signale.length = 0; } zaehlt = i > 30; U.uMeer.value = s.welt.meer + (i > 600 && i < 900 ? 0.8 : 0);      // dazu eine Flut
+    U.uWelle.value.set(0.8, 0.6, -110 + (i - 300) * 0.5, i > 300 && i < 700 ? 2.5 : 0); N.uStrudel.value.set(-40, 30, 14, i > 800 ? 3 : 0);
+    if (i === 900) for (const w of s.wesen.filter(fisch).slice(0, 6)) { let x = w.x; while (s.welt.h(x, w.z) < 0.6 && x > -80) x -= 0.5; w.x = w.px = x; }      // ein paar Fische an den Strand werfen
+    b.bild(s, schritt ? 0 : (i % 3) / 3, u, 200, null, kam);
+  }
+  U.uWelle.value.w = 0; N.uStrudel.value.w = 0; U.uMeer.value = 0;
+  t.diagnostic(Object.entries(z).map(([k, q]) => `${k}: ${q.ueber} von ${q.n} ragen heraus, höchstens ${q.max.toFixed(2)}`).join('; ') + `; gestrandete Fische am Boden ${liegt} von ${land}`);
+  assert.ok(z.fisch?.n > 5000 && Object.keys(z).length >= 4); for (const k in z) assert.equal(z[k].ueber, 0, `${k} ragt aus dem Wasser, bis ${z[k].max.toFixed(2)}`); assert.equal(liegt, land);
+});
+test('Tiere laufen weder durch Häuser noch durch Felsen, die man sieht, und die Felsen stehen nach Einschlag und Laden, wo sie standen', { timeout: 300000 }, async (t) => {
+  const { DETAIL, fuege } = await import('../public/welt/formen.js'), { bauform, schluessel } = await import('../public/welt/bauten.js'), { netz } = await import('../public/welt/stadt.js'), { massstab } = await import('../public/sim/umriss.js'), { fest } = await import('../public/sim/wege.js'); Object.assign(DETAIL, { k: 1, fern: false });
+  const KASTEN = new Map(), kasten = (b) => { const k0 = schluessel(b); let k = KASTEN.get(k0); if (k) return k; const p = fuege(bauform({ ...b })).attributes.position.array; k = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.08 && p[i + 1] < 1.7) k = [Math.min(k[0], p[i]), Math.min(k[1], p[i + 2]), Math.max(k[2], p[i]), Math.max(k[3], p[i + 2])]; KASTEN.set(k0, k); return k; };
+  const inHaus = (s, x, z) => s.voelker.some((v) => v.haeuser.some((b) => { if (!fest(b) || (b.bau ?? 1) < 0.3 || (b.x - x) ** 2 + (b.z - z) ** 2 > 36) return false; const g = massstab(b), c = Math.cos(b.rot), n = Math.sin(b.rot), dx = x - b.x, dz = z - b.z, u = (dx * c - dz * n) / g, w = (dx * n + dz * c) / g, k = kasten(b); return u > k[0] + 0.12 && u < k[2] - 0.12 && w > k[1] + 0.12 && w < k[3] - 0.12; }));
+  // Felsen, wie welt/insel.js sie zeichnet: nicht dort, wo gebaut ist, und nur die, die höher sind als eine Handbreit (die Netze fels0 und fels1, gr ab 0,6)
+  const inFels = (F, x, z) => F.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.gr * 0.45) ** 2 && netz.frei(o.x, o.z) >= 0.5 + o.gr * 0.6);
+  const s = stand(2, 8), F = s.welt.bewuchs().steine.flatMap((l, i) => (i < 2 ? l.filter((o) => o.gr >= 0.6) : [])), z = { tier: [0, 0, 0], vieh: [0, 0, 0] }; netz.pruefe(s);
+  laufe(s, 1000, (s) => { if (s.takt % 4) return; if (s.takt % 100 === 0) netz.pruefe(s); for (const w of s.wesen) { if (w.tot || w.volk >= 0 || w.art || w.form < 3 || s.welt.h(w.x, w.z) < s.welt.meer) continue; const q = z[w.zahm !== undefined ? 'vieh' : 'tier']; q[0]++; if (inHaus(s, w.x, w.z)) q[1]++; if (inFels(F, w.x, w.z)) q[2]++; } });
+  t.diagnostic(Object.entries(z).map(([k, [n, h, f]]) => `${k}: ${n} Proben, im Haus ${(100 * h / n).toFixed(2)} %, im Fels ${(100 * f / n).toFixed(2)} %`).join('; '));
+  for (const [k, [n, h, f]] of Object.entries(z)) { assert.ok(n > 2000, k); assert.ok(h / n < 0.003, `${k} im Haus: ${h} von ${n}`); assert.ok(f / n < 0.003, `${k} im Fels: ${f} von ${n}`); }
+  // Wo die Felsen liegen, hängt am ursprünglichen Gelände: Ein Einschlag verschiebt sie nicht, und nach dem Laden liegen sie genauso
+  const a = new Simulation(31), vor = JSON.stringify(a.welt.bewuchs().steine); a.welt.kraterSchlagen(10, 10, 9); assert.equal(JSON.stringify(a.welt.bewuchs().steine), vor); const b = new Simulation(31); b.welt.kraterSchlagen(10, 10, 9); assert.equal(JSON.stringify(Simulation.laden(b.sichern()).welt.bewuchs().steine), vor);
+});
 test('Wer schläft, liegt still; nachts schlafen die Tagtiere, und Vögel sitzen dabei', { timeout: 600000 }, (t) => {
   const z = {}, zaehle = (s) => {
     const h = s.uhr, nacht = h >= 22 || h < 4; for (const w of s.wesen) if (w.volk < 0 && !w.tot && w.form > 1) {

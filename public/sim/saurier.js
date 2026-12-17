@@ -10,6 +10,7 @@ import { bewohnbar } from './leben.js';
 import { schlaeft } from './tagesablauf.js';
 import { streu } from './persoenlichkeit.js';
 import { RICHTUNG } from './willetexte.js';
+import { karte as hindernisse } from './wege.js';
 
 const gen = (o) => Object.entries(o).map(([k, x]) => [G[k], x]), L = { ZELL: 0.6, LAND: 0.5, HIRN: 0.3, SINN: 0.6, HALS: 0.15, PANZER: 0.15, FLUG: 0.02 }, M = { ...L, LAND: 0.05 };
 // max: so viele leben höchstens. kraft: wie schwer sie zu besiegen sind. wende: größte Drehung je Takt. raum: Höhe über dem Meer, von bis.
@@ -179,7 +180,7 @@ export function ordneEin(sim, kind, eltern, zug) {
 const STELLEN = [0.7, 1.4, 2.2, 3];
 // Auf dem großen Zug (Wille: tierzug) fliegen Vögel auch über Berge, in denen sie sonst nichts zu suchen haben
 const FREI = [-60, 60]; export const raum = (sim, A) => (sim.zugzeit && A.fliegt ? FREI : A.raum);
-const platzDa = (sim, A, x, z) => sim.welt.drin(x, z) && fremd(raum(sim, A), sim.welt.h(x, z) - sim.welt.meer) === 0;
+const platzDa = (sim, A, x, z) => sim.welt.drin(x, z) && fremd(raum(sim, A), sim.welt.h(x, z) - sim.welt.meer) === 0 && !(landgaenger(A) && hindernisse(sim).bei(x, z, 0.3));      // vorausschauen: auch Häuser und Felsen
 // Vorausschauen statt anstoßen: Ist der Weg zu Ende, dreht sich das Tier in eine Richtung weg, bis es wieder frei ist
 export function weiche(sim, w, A, dr, tempo) {
   const W = A.wende, hier = fremd(raum(sim, A), sim.welt.h(w.x, w.z) - sim.welt.meer);

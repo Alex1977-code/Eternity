@@ -170,21 +170,8 @@ export class Insel {
     }
     if (this.welt !== w) {
       this.welt = w;
-      const r = new Zufall(w.saat + 4242);
-      this.orte = [[], [], [], []]; this.steine = [[], [], []]; this.buesche = [];
-      for (let i = 0; i < 12000; i++) {
-        const x = r.bereich(-68, 68) * (w.land ? 1.18 : 1), z = r.bereich(-68, 68) * (w.land ? 1.18 : 1), dicht = fbm(x * 0.07 + 3, z * 0.07, w.saat + 71, 3), art = r.zahl(), dreh = r.zahl() * 6.28, gr = r.bereich(0.8, 1.6), h = w.h(x, z), l = this.orte[i % 3];
-        if (w.land) {
-          // Festland: Wald, Palmen und Büsche je nach Klima
-          const l2 = w.land; if (h < 0.9 || Math.max(Math.abs(x), Math.abs(z)) > 80 || w.neigung(x, z) > 0.7) { if (h > 0.4 && this.steine[i % 3].length < 200 && (art > 0.9 || w.neigung(x, z) > 0.6)) this.steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 2 }); continue; }
-          if (l2.palmen > 0 && art < 0.10 * l2.palmen && this.orte[3].length < 260) this.orte[3].push({ x, z, dreh, gr: gr * 0.85 + 0.2, s: 0 }); else if (dicht > 0.60 - l2.wald * 0.16 + art * 0.16 && l2.wald > 0 && h < 13 && l.length < 520) l.push({ x, z, dreh, gr, s: 0 }); else if (art > 0.6 && art < 0.8 && this.buesche.length < 420) this.buesche.push({ x, z, dreh, gr: gr * 0.8 }); else if (art > 0.97 && this.steine[i % 3].length < 200) this.steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 2 });
-          continue;
-        }
-        if (h > 0.5 && h < 2.2 && art < 0.22 && this.orte[3].length < 260) this.orte[3].push({ x, z, dreh, gr: gr * 0.85 + 0.2, s: 0 });
-        else if (h > 1.5 && h < 13 && dicht > 0.43 + art * 0.15 && l.length < 520) l.push({ x, z, dreh, gr, s: 0 });
-        else if (h > 1.3 && h < 9 && dicht > 0.36 && art > 0.55 && art < 0.8 && this.buesche.length < 420 && w.neigung(x, z) < 0.6) this.buesche.push({ x, z, dreh, gr: gr * 0.8 });
-        else if (h > -1.2 && h < 22 && this.steine[i % 3].length < 260 && (w.neigung(x, z) > 0.5 || art > 0.965 || (h < 0.9 && art > 0.86))) this.steine[i % 3].push({ x, z, dreh, gr: 0.2 + r.zahl() ** 4 * 1.9 });
-      }
+      const b = w.bewuchs(), neu = (l) => l.map((o) => ({ ...o }));      // dieselben Orte wie in der Simulation, aber eigene Stücke: Das Bild merkt sich darin Wuchs und Schäden
+      this.orte = b.orte.map(neu); this.steine = b.steine.map(neu); this.buesche = neu(b.buesche);
     }
     this.grasOrt = null;
     this.pflanzen(true);

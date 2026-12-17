@@ -15,19 +15,24 @@ export class Ton {
     this.aus = c.createGain(); this.aus.gain.value = this.an ? this.laut : 0;
     const k = c.createDynamicsCompressor(); k.threshold.value = -16; k.ratio.value = 5; k.attack.value = 0.004; k.release.value = 0.3;
     this.mess = c.createAnalyser(); this.mess.fftSize = 2048;
-    this.aus.connect(k).connect(this.mess).connect(c.destination);
+    // Unter 30 Hz hört man nichts, es brächte nur die Regelung zum Pumpen
+    const tief = c.createBiquadFilter(); tief.type = 'highpass'; tief.frequency.value = 30; tief.Q.value = 0.6;
+    this.aus.connect(tief).connect(k).connect(this.mess).connect(c.destination);
     // Hall: ein kurzer, dunkler Nachklang wie im Freien, keine Kirche. Die Höhen verklingen zuerst
     const n = Math.round(c.sampleRate * 1.3), ir = c.createBuffer(2, n, c.sampleRate); for (let q = 0; q < 2; q++) { const d = ir.getChannelData(q); let l = 0; for (let i = 0; i < n; i++) { const x = i / n; l += ((Math.random() * 2 - 1) - l) * (0.62 - 0.52 * Math.min(1, x * 2.5)); d[i] = l * Math.pow(1 - x, 4.5); } }
     this.hall = c.createConvolver(); this.hall.buffer = ir; const hg = c.createGain(); hg.gain.value = 0.2; this.hall.connect(hg).connect(this.aus);
     this.weiss = this._puffer(11, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
+    // Zittern: langsames, unregelmäßiges Auf und Ab, damit Feuer flackert statt gleichmäßig zu pulsieren
+    this.zitter = this._puffer(13, (d) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { a += ((Math.random() * 2 - 1) - a) * 0.0009; b += (a - b) * 0.0009; d[i] = b; } let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < d.length; i++) d[i] /= m; });
     this.braun = this._puffer(19, (d) => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < d.length; i++) d[i] /= m; });
     // Dauerklänge, deren Stärke der Ort bestimmt
     const L = this.lagen = {};
     const lage = (name, puffer, typ, f, q = 0.7) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = puffer; s.loop = true; s.playbackRate.value = zuf(0.92, 1.06); b.type = typ; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.aus); s.start(0, zuf(0, puffer.duration)); L[name] = { g, b, s }; return L[name]; };
     const schwelle = (l, hz, tiefe, fx = 0) => { const o = c.createOscillator(), g = c.createGain(), vg = c.createGain(); o.frequency.value = hz; g.gain.value = tiefe; vg.gain.value = 1; l.b.disconnect(); l.b.connect(vg).connect(l.g); o.connect(g).connect(vg.gain); if (fx) { const h = c.createGain(); h.gain.value = fx; o.connect(h).connect(l.b.frequency); } o.start(); };
+    const flacker = (l, tiefe) => { const s = c.createBufferSource(), g = c.createGain(), vg = c.createGain(); s.buffer = this.zitter; s.loop = true; g.gain.value = tiefe; vg.gain.value = 1; l.b.disconnect(); l.b.connect(vg).connect(l.g); s.connect(g).connect(vg.gain); s.start(0, zuf(0, this.zitter.duration)); };
     schwelle(lage('brandung1', this.weiss, 'lowpass', 900), 0.105, 0.75, 480); schwelle(lage('brandung2', this.weiss, 'bandpass', 620, 0.5), 0.073, 0.8, 260); lage('meer', this.braun, 'lowpass', 420);
     schwelle(lage('wind', this.weiss, 'bandpass', 420, 1.6), 0.13, 0.6, 190); schwelle(lage('blaetter', this.weiss, 'highpass', 3400), 0.19, 0.65);
-    lage('regen', this.weiss, 'highpass', 1500); lage('regen2', this.weiss, 'bandpass', 520, 0.6); lage('grollen', this.braun, 'lowpass', 95); schwelle(lage('brand', this.weiss, 'bandpass', 760, 0.5), 3.1, 0.35); lage('stadt', this.braun, 'bandpass', 210, 0.6);
+    lage('regen', this.weiss, 'highpass', 1500); lage('regen2', this.weiss, 'bandpass', 520, 0.6); lage('grollen', this.braun, 'lowpass', 95); flacker(lage('brand', this.weiss, 'bandpass', 760, 0.5), 0.45); lage('stadt', this.braun, 'bandpass', 210, 0.6);
     schwelle(lage('volk', this.weiss, 'bandpass', 560, 2.4), 3.7, 0.7, 240); schwelle(lage('volk2', this.weiss, 'bandpass', 1150, 3.5), 5.1, 0.75, 350);
     // Grillen: hoher Ton, in schnellen Pulsen
     { const o = c.createOscillator(), p = c.createOscillator(), pg = c.createGain(), v = c.createGain(), g = c.createGain(), t = c.createOscillator(), tg = c.createGain(); o.frequency.value = 4350; p.type = 'square'; p.frequency.value = 27; pg.gain.value = 0.5; v.gain.value = 0.5; t.frequency.value = 1.7; t.type = 'square'; tg.gain.value = 0.5; const v2 = c.createGain(); v2.gain.value = 0.5; g.gain.value = 0; o.connect(v).connect(v2).connect(g).connect(this.aus); p.connect(pg).connect(v.gain); t.connect(tg).connect(v2.gain); o.start(); p.start(); t.start(); L.grillen = { g }; }
@@ -49,7 +54,7 @@ export class Ton {
     const kueste = Math.max(0.12, 1 - o.kueste / 34), still = 1 - 0.55 * o.eis;
     setze('brandung1', (0.10 + 0.30 * nah) * kueste * mittel * still); setze('brandung2', 0.36 * kueste * mittel * still); setze('meer', 0.30 * mittel);
     setze('wind', (0.05 + 0.16 * Math.min(1, o.hoehe / 120) + 0.16 * o.eis + 0.2 * o.dunkel) * Math.exp(-o.hoehe / 900)); setze('blaetter', 0.045 * nah * o.wald * still);
-    setze('regen', 0.16 * o.nass * mittel); setze('regen2', 0.26 * o.nass * mittel); setze('grollen', Math.min(1.1, o.lava * 0.9 + o.beben * 0.75) * Math.exp(-o.hoehe / 700)); setze('brand', (o.lava * 0.35 + o.brand * 0.55) * mittel);
+    setze('regen', 0.16 * o.nass * mittel); setze('regen2', 0.26 * o.nass * mittel); setze('grollen', Math.min(0.75, o.lava * 0.6 + o.beben * 0.4) * Math.exp(-o.hoehe / 700)); setze('brand', (o.lava * 0.25 + o.brand * 0.4) * mittel);
     setze('stadt', o.stufe >= 4 ? 0.34 * o.dorf * nah : 0); const red = o.leute * nah * (o.stufe < 6 ? 1 : 0.6) * (1 - 0.7 * o.nacht); setze('volk', 0.20 * red); setze('volk2', 0.11 * red);
     setze('grillen', 0.030 * o.nacht * o.wald * nah * still * (1 - o.nass)); setze('all', 0.34 * Math.min(1, Math.max(0, (o.hoehe - 700) / 2600)));
     // einzelne Laute
@@ -82,13 +87,13 @@ export class Ton {
   donner(staerke) {
     if (this._oft('donner', 0.7)) return;
     this._krach(this.weiss, 0.22, 0.75 * Math.min(1.2, staerke), 'highpass', 1800, 500, { anstieg: 0.003, hall: 0.7 });
-    this._krach(this.braun, 2.2 + staerke * 2, 1.1 * Math.min(1.5, 0.6 + staerke * 0.5), 'lowpass', 900, 55, { anstieg: 0.03, hall: 0.6 }); this._ton(62, 1.6 + staerke, 0.5 * Math.min(1.3, staerke), { nach: 28, hall: 0.2 });
+    this._krach(this.braun, 1.8 + staerke * 1.3, 1.1 * Math.min(1.5, 0.6 + staerke * 0.5), 'lowpass', 900, 55, { anstieg: 0.03, hall: 0.6 }); this._ton(62, 1.2 + staerke * 0.6, 0.5 * Math.min(1.3, staerke), { nach: 36, hall: 0.2 });
   }
   anflug() { this._krach(this.weiss, 6.4, 0.42, 'bandpass', 180, 3200, { anstieg: 6, q: 1.2, hall: 0.4 }); this._krach(this.braun, 6.4, 1.1, 'lowpass', 90, 700, { anstieg: 6.2 }); this._ton(48, 6.3, 0.4, { nach: 130, anstieg: 6, typ: 'sawtooth', hall: 0.3 }); }
   einschlag() {
     if (this._oft('einschlag', 2)) return;
-    this._krach(this.weiss, 0.6, 1.4, 'highpass', 900, 200, { anstieg: 0.002, hall: 0.6 }); this._ton(95, 4.5, 1.5, { nach: 16, anstieg: 0.004 }); this._ton(50, 7, 1.1, { nach: 20, typ: 'triangle', anstieg: 0.02 });
-    this._krach(this.braun, 12, 1.9, 'lowpass', 1500, 38, { anstieg: 0.02, hall: 0.3 }); this._krach(this.weiss, 4.5, 0.75, 'bandpass', 2400, 160, { wann: 0.9, anstieg: 0.35, q: 0.5, hall: 0.25 });
+    this._krach(this.weiss, 0.6, 1.4, 'highpass', 900, 200, { anstieg: 0.002, hall: 0.45 }); this._ton(90, 3, 1.5, { nach: 34, anstieg: 0.004 }); this._ton(55, 4, 1.0, { nach: 32, anstieg: 0.02 });
+    this._krach(this.braun, 6.5, 1.9, 'lowpass', 1500, 60, { anstieg: 0.02, hall: 0.25 }); this._krach(this.weiss, 4.5, 0.75, 'bandpass', 2400, 160, { wann: 0.9, anstieg: 0.35, q: 0.5, hall: 0.25 });
     // Trümmer: wenige, verschieden große Aufschläge, die seltener und leiser werden
     for (let i = 0, t = zuf(1.6, 2.4); i < 6; i++, t += zuf(0.5, 1.1) * (1 + i * 0.35)) this._krach(i % 2 ? this.weiss : this.braun, zuf(0.35, 1.5), zuf(0.25, 0.6) * 0.82 ** i * (i % 2 ? 0.35 : 1), 'lowpass', zuf(260, 1500), zuf(50, 140), { wann: t, anstieg: zuf(0.005, 0.12), q: zuf(0.4, 1), pan: zuf(-0.9, 0.9), hall: 0.15 });
   }

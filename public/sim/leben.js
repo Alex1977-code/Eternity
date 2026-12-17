@@ -9,6 +9,7 @@ import { waehlePartner } from './arten.js';
 import { geburt, tierwert, TEMPO, BISS, SICHT, SPARSAM, I } from './persoenlichkeit.js';
 import { trieb as tagtrieb, wecke, STUNDE } from './tagesablauf.js';
 import { gefaehrte } from './beziehungen.js';
+import { vorbei, WEG } from './wege.js';
 export const GEN_NAMEN = ['Zellverband', 'Muskeln', 'Lunge und Beine', 'Gehirn', 'Gemeinsinn', 'Größe', 'Jagdtrieb', 'Sinne'];
 export const FORMEN = ['Einzeller', 'Vielzeller', 'Fisch', 'Amphibie', 'Säugetier', 'Urmensch', 'Mensch'];
 
@@ -108,15 +109,17 @@ function kommtWeg(sim, w) {
 }
 // Richtung, in der das Gelände steigt, oder null auf einer Kuppe. Zwei Weiten, damit kleine Buckel nicht täuschen
 function bergauf(t, w) { const h = t.h(w.x, w.z); for (const d of [2, 6]) { let best = null, bh = h + 0.04; for (let i = 0; i < 8; i++) { const a = i * 0.7854, x = w.x + Math.cos(a) * d, z = w.z + Math.sin(a) * d; if (t.drin(x, z) && t.h(x, z) > bh) { bh = t.h(x, z); best = a; } } if (best !== null) return best; } return null; }
+// Häuser und Felsen: Wer an Land hineinliefe, geht an der Wand entlang (wege.js). Ergebnis in WEG, false: versperrt. Flieger, Wassertiere, Fische und Zellen kümmert das nicht, Riesen brauchen mehr Platz
+const umgeht = (sim, w, A, x, z) => (A ? A.fliegt || A.wasser : w.form < 3) ? (WEG.x = x, WEG.z = z, true) : vorbei(sim, w, x, z, A && GROSS[w.art] === true ? 0.4 : 0);
 // Tiere mit festem Bauplan entscheiden in jedem zweiten Takt. Dazwischen trägt sie der Schwung: gleiche Drehung, gleiches Tempo.
 function gleite(sim, w, A) {
-  w.r += w.dr; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (darfHin(sim, w, A, x, z)) { w.x = x; w.z = z; }
+  w.r += w.dr; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (umgeht(sim, w, A, x, z) && darfHin(sim, w, A, WEG.x, WEG.z)) { w.x = WEG.x; w.z = WEG.z; }
   w.alter++; if (w.segen > 0) w.segen--; if (w.krank > 0) { w.krank--; w.e -= 0.006; }
 }
 
 // Vieh denkt in jedem vierten Takt. Dazwischen trottet es weiter: Auf der Weide steht es dicht bei den Häusern, und jeder Blick in die Runde kostet.
 function trotte(sim, w) {
-  const r0 = w.r; w.r += w.dr * 0.25; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (sim.welt.drin(x, z) && (bewohnbar(sim, w, sim.welt.h(x, z)) || !bewohnbar(sim, w, sim.welt.h(w.x, w.z)))) { w.x = x; w.z = z; } else { w.tempo = 0; w.r = r0; }
+  const r0 = w.r; w.r += w.dr * 0.25; const x = w.x + Math.cos(w.r) * w.tempo, z = w.z + Math.sin(w.r) * w.tempo; if (umgeht(sim, w, null, x, z) && sim.welt.drin(WEG.x, WEG.z) && (bewohnbar(sim, w, sim.welt.h(WEG.x, WEG.z)) || !bewohnbar(sim, w, sim.welt.h(w.x, w.z)))) { w.x = WEG.x; w.z = WEG.z; } else { w.tempo = 0; w.r = r0; }
   w.alter++; if (w.segen > 0) w.segen--; if (w.krank > 0) w.krank--;
 }
 
@@ -205,6 +208,7 @@ export function lebe(sim, w) {
   // Wer schläft, bemerkt die Gefahr erst, wenn sie nah ist. Der Tagesablauf ist eine Neigung auf Richtung und Schub des Netzes. Gefahr, Gottes Wort und eine hungrige Jagd gehen vor.
   const satt = !A || !jagt || !nah || w.satt > sim.takt, ruhig = gs <= (w.ich[I.TUT] === 1 && w.tempo < 0.05 ? 0.3 : 0.1) && !ws && !st && (satt || w.ich[I.TUT] === 1 || (sim.takt + w.id) % STUNDE === 0); let rast = false, schlaf = 0, zieht = 1, heim = 0;
   if (ruhig) { const t = tagtrieb(sim, w); if (t.heim && A) { const a = t.heim === 2 ? zurInsel(sim, w) : null; dr = klemme(a === null ? t.dreh * 2 : Math.atan2(Math.sin(a - w.r), Math.cos(a - w.r)), -W, W); } else dr += klemme(t.dreh, -W, W); schub *= t.schub; rast = t.schub < 0.2; schlaf = t.schlaf; heim = t.heim; if (t.herde) zieht = 1.8; } else wecke(w);
+  if (rast && A && !A.fliegt && !A.wasser && welt.h(w.x, w.z) < welt.meer - 0.2) { rast = false; schlaf = 0; }      // Landtiere ruhen nicht im Wasser: erst ans Ufer
   if (enger !== null && es < 0.3 && rast) { rast = false; schlaf = 0; schub = Math.max(schub, 0.5); }      // Niemand legt sich auf einen anderen
   let tempo = schub * (0.07 + g[G.MUSKEL] * 0.27) * (w.krank ? 0.5 : 1) * tierwert(w, TEMPO);
   if (A) {
@@ -234,16 +238,16 @@ export function lebe(sim, w) {
   w.dr += (dr - w.dr) * (A ? 0.4 : gs > 0.1 || !nass ? 1 : 0.5); w.r += w.dr;
   let prall = 0;
   const nx = w.x + Math.cos(w.r) * tempo, nz = w.z + Math.sin(w.r) * tempo;
-  if (A) { if (darfHin(sim, w, A, nx, nz)) { w.x = nx; w.z = nz; if (w.fest) w.fest--; } else { w.fest++; tempo = 0; prall = 1; } }
-  else if (harrt) { /* bleibt, wo es ist */ } else if (!nass) { const h0 = tief || trocknet(sim, w) ? 99 : welt.h(w.x, w.z); let r0 = w.r; for (let i = 0; i < 9; i++) { r0 = w.r + (i & 1 ? 1 : -1) * ((i + 1) >> 1) * 0.5; const ax = w.x + Math.cos(r0) * tempo, az = w.z + Math.sin(r0) * tempo; if (welt.drin(ax, az) && welt.h(ax, az) < h0 + (i > 4 ? 0.03 : 0)) { w.x = ax; w.z = az; w.r = r0; break; } } }      // bergab, notfalls über eine kleine Schwelle, aus einer abgeschnittenen Pfütze geradewegs zum Meer
-  else if (welt.drin(nx, nz) && bewohnbar(sim, w, welt.h(nx, nz))) { w.x = nx; w.z = nz; if (w.aus) w.aus -= Math.sign(w.aus); }
+  if (A) { if (umgeht(sim, w, A, nx, nz) && darfHin(sim, w, A, WEG.x, WEG.z)) { w.x = WEG.x; w.z = WEG.z; if (w.fest) w.fest--; } else { w.fest++; tempo = 0; prall = 1; } }
+  else if (harrt) { /* bleibt, wo es ist */ } else if (!nass) { const h0 = tief || trocknet(sim, w) ? 99 : welt.h(w.x, w.z); let r0 = w.r; for (let i = 0; i < 9; i++) { r0 = w.r + (i & 1 ? 1 : -1) * ((i + 1) >> 1) * 0.5; const ax = w.x + Math.cos(r0) * tempo, az = w.z + Math.sin(r0) * tempo; if (welt.drin(ax, az) && welt.h(ax, az) < h0 + (i > 4 ? 0.03 : 0) && umgeht(sim, w, null, ax, az)) { w.x = WEG.x; w.z = WEG.z; w.r = r0; break; } } }      // bergab, notfalls über eine kleine Schwelle, aus einer abgeschnittenen Pfütze geradewegs zum Meer
+  else if (welt.drin(nx, nz) && bewohnbar(sim, w, welt.h(nx, nz)) && umgeht(sim, w, null, nx, nz) && bewohnbar(sim, w, welt.h(WEG.x, WEG.z))) { w.x = WEG.x; w.z = WEG.z; if (w.aus) w.aus -= Math.sign(w.aus); }
   else {
     // An Küste und Hang in EINE Richtung wegdrehen und an ihr entlang weiter, nicht hin und her zappeln
     prall = 1; const seite = w.aus ? Math.sign(w.aus) : ein[4] !== ein[5] ? (ein[4] ? 1 : -1) : r.chance(0.5) ? 1 : -1; w.aus = seite * 8; w.r += seite * 0.6; w.dr = seite * 0.2;
-    const ax = w.x + Math.cos(w.r) * tempo, az = w.z + Math.sin(w.r) * tempo; if (welt.drin(ax, az) && (bewohnbar(sim, w, welt.h(ax, az)) || gestrandet(sim, w, ax, az))) { w.x = ax; w.z = az; } else tempo = 0;
+    const ax = w.x + Math.cos(w.r) * tempo, az = w.z + Math.sin(w.r) * tempo; if (welt.drin(ax, az) && (bewohnbar(sim, w, welt.h(ax, az)) || gestrandet(sim, w, ax, az)) && umgeht(sim, w, null, ax, az)) { w.x = WEG.x; w.z = WEG.z; } else tempo = 0;
   }
   // Stehen zwei Riesen doch ineinander, rücken beide sacht auseinander, umso weniger, je näher sie dem rechten Abstand sind
-  if (enger !== null && es < 0.6 && !schlaf) { const dx = w.x - enger.x, dz = w.z - enger.z, l = Math.hypot(dx, dz) || 1, s = 0.18 * (1 - Math.sqrt(es / 0.6)) / l, ax = w.x + dx * s, az = w.z + dz * s; if (darfHin(sim, w, A, ax, az)) { w.x = ax; w.z = az; } }
+  if (enger !== null && es < 0.6 && !schlaf) { const dx = w.x - enger.x, dz = w.z - enger.z, l = Math.hypot(dx, dz) || 1, s = 0.18 * (1 - Math.sqrt(es / 0.6)) / l, ax = w.x + dx * s, az = w.z + dz * s; if (darfHin(sim, w, A, ax, az) && umgeht(sim, w, A, ax, az) && WEG.x === ax) { w.x = ax; w.z = az; } }
   w.tempo = tempo;
 
   // --- Stoffwechsel ---

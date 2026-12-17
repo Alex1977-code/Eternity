@@ -253,6 +253,11 @@ export class Effekte {
     const sanft = (u, ziel, k = 2) => { u.value += (ziel - u.value) * Math.min(1, dt * k); };
     sanft(U.uMeer, pegel(sim), 5); sanft(U.uEis, sim.eis, 1); sanft(U.uWarm, sim.erwaermung, 1); sanft(U.uNass, sim.nass, 1.5); sanft(U.uAusbreitung, sim.ausbreitung, 0.8);
     sanft(erde.himmelU.uWandel, wie('wandel') ? 1 : 0, 0.8);
+    // Sturm für Bäume und Laub: Hurrikan voll, Gewitter ein wenig; der nächste Tornado wirbelt im Kreis
+    { const S = U.uSturm.value, W = U.uWirbel.value, ziel = Math.max(sim.sturm || 0, wie('gewitter') ? 0.3 * Math.min(1, sim.nass * 1.6) : 0); S.x += (ziel - S.x) * Math.min(1, dt * 0.8); let t = null, bd = 1e9; for (const e of sim.effekte) if (e.typ === 'tornado') { const d = Math.hypot(e.x - this.auge.x, e.z - this.auge.z); if (d < bd) { bd = d; t = e; } }
+      if (t) { if (W.w < 0.01) W.set(t.x, t.z, 16, W.w); W.x += (t.x - W.x) * Math.min(1, dt * 6); W.y += (t.z - W.y) * Math.min(1, dt * 6); } W.w += ((t ? Math.min(1, t.stark ?? 1) : 0) - W.w) * Math.min(1, dt * 1.2); }
+    // Wo der Tornado entlangzieht, reißt er Bäume aus oder knickt sie kahl um
+    { const t = sim.effekte.find((e) => e.typ === 'tornado' && (e.stark ?? 0) > 0.4); if (t && !this.verwuesten && (this.reisst = (this.reisst || 0) - dt) < 0) { this.reisst = 0.35; this.verwuesten = { x: t.x, z: t.z, weg: 1.8, kahl: 6 }; } }
 
     // Regen, Schnee, Wolken
     const eis = U.uEis.value, nass = U.uNass.value;

@@ -63,7 +63,7 @@ export function halte(sim, w, bx, bz, ro = null) {
 }
 const halteVorn = (sim, w, r) => halte(sim, w, w.x + cos(w.r), w.z + sin(w.r), r);
 export function gehe(sim, w, x, z, eile = 0, nah = 0.4) {
-  return schritt(sim, w, x, z, (0.2 + w.gene[G.MUSKEL] * 0.1) * (eile ? 1.4 : 1), nah) && hypot(x - w.x, z - w.z) < 3.2;      // bis an die Wand, wenn dort ein Haus steht
+  return schritt(sim, w, x, z, (0.2 + w.gene[G.MUSKEL] * 0.1) * (eile ? 1.4 : 1), nah) && hypot(x - w.x, z - w.z) < 3.8;      // bis an die Wand, wenn dort ein Haus steht; an der Ecke eines großen Baus ist die Mitte weiter weg
 }
 export function entlasse(sim, w) { if (!w || w.tot) return; if (sim.welt.h(w.x, w.z) < sim.welt.meer - 0.3) { const u = uferBei(sim, w.x, w.z, 70); if (u) { w.x = w.px = u[0]; w.z = w.pz = u[1]; } } w.re = null; w.tat = -1; w.tempo = 0; }
 export function setzeHin(w, x, z) { w.x = w.px = klemme(x, -97, 97); w.z = w.pz = klemme(z, -97, 97); }

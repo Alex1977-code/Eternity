@@ -30,6 +30,14 @@ test('Jeder Typ baut in jeder Stufe, Form und Lage, nah, fern und auf dem Handy'
   }
   Object.assign(DETAIL, { k: 1, fern: false }); assert.ok(gesehen.size > 150, `nur ${gesehen.size} Formen`);
 });
+test('Die Grundrisse, um die Leute und Tiere herumgehen (sim/umriss.js), sind die Wände, die das Bild zeichnet', async () => {
+  const { umriss } = await import('../public/sim/umriss.js'), { fest } = await import('../public/sim/wege.js'); Object.assign(DETAIL, { k: 1, fern: false }); let n = 0;
+  for (const typ of TYPEN) { if (!fest({ typ })) continue; for (let stufe = 0; stufe < 8; stufe++) for (const hoch of typ === 'haus' ? [0.1, 0.5, 0.9] : [0.5]) for (let form = 0; form < 8; form++) {
+    const b = { typ, stufe, form, hoch, id: 1 }, p = fuege(bauform(b)).attributes.position.array, k = [1e9, 1e9, -1e9, -1e9], u = umriss(b); for (let i = 0; i < p.length; i += 3) if (p[i + 1] > 0.08 && p[i + 1] < 1.7) { k[0] = Math.min(k[0], p[i]); k[1] = Math.min(k[1], p[i + 2]); k[2] = Math.max(k[2], p[i]); k[3] = Math.max(k[3], p[i + 2]); }
+    assert.ok(u, `${typ}: kein Grundriss`); for (let i = 0; i < 4; i++) assert.ok(Math.abs(u[i] / 20 - k[i]) < 0.051, `${typ} ${stufe}/${form}/${hoch}: ${u.map((x) => x / 20)} statt ${k.map((x) => x.toFixed(2))}`); n++;
+  } }
+  assert.ok(n > 900);
+});
 test('Laternen, Mauern, Brücken, Fahrzeuge, Schiffe und Gerüst bauen fehlerfrei', () => {
   for (const fern of [false, true]) { Object.assign(DETAIL, { k: fern ? 0.45 : 1, fern }); for (const [k, f] of Object.entries(STADTFORMEN)) pruefe(f(), k, 4000); SCHIFFE.forEach((f, i) => pruefe(f(), 'schiff' + i, 4000)); pruefe(GERUEST(), 'geruest', 2000); } Object.assign(DETAIL, { k: 1, fern: false });
 });
