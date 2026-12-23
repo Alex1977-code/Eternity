@@ -271,7 +271,7 @@ export class Chor {
       const a = this.volk.altar, k = w.kam, d = Math.hypot(k.x - a.x, k.y - w.boden(a.x, a.z), k.z - a.z), g = ABSTAND(d); this.dist = d;
       if (d > 330 || w.fern) { this.abbrechen(); } else {
         const crowd = klemme(0.55 + 0.45 * Math.sqrt(this.betende(w.sim) / 10), 0.4, 1);
-        if (this.szene) { this.szene.setzePegel(g * crowd * (ton.an ? 1 : 0), 0.3); this.szene.tick(this.uhr()); }
+        if (this.szene) { this.szene.setzePegel(g * crowd * (ton.an ? 1 : 0) * (1 - 0.72 * (ton.rede || 0)), 0.18); this.szene.tick(this.uhr()); }
         ziel = 1 - 0.55 * klemme(g * 1.6, 0, 1); u.stimme = Math.max(u.stimme, 2);                       // altes Gesang-Muster schweigt
         this.zeigeText(w, g);
       }
@@ -329,10 +329,12 @@ export class Chor {
   sprich(z, i, g) {
     const s = this.sprachKI; if (!s) return;
     try {
-      if (s.speaking || s.pending) s.cancel();
+      if (s.speaking || s.pending) { if (!this.sprichtSelbst) s.cancel(); else if (s.pending) return; }      // Eine Zeile des Chors spricht immer aus. Hängt er schon eine Zeile zurück, bleibt die nächste beim Gesang
       const u = new SpeechSynthesisUtterance(z.text.replace(/…/g, ',')), vs = this.stimmen, paar = Math.floor(i / 2), V = vs[(paar + (z.wer === 'chor' ? 1 : 0)) % vs.length];
-      u.voice = V; u.lang = V.lang || 'de-DE'; u.rate = klemme(1.02 * z.tempo, 0.9, 1.5); u.pitch = z.wer === 'vor' ? 1.05 + 0.12 * (paar % 2) : 0.72 + 0.1 * (paar % 2); u.volume = klemme(this.ton.laut * (0.55 + 0.6 * g), 0, 1);
-      if (u.volume < 0.05) return; this.sprichtSelbst = true; u.onend = u.onerror = () => { if (!s.speaking && !s.pending) this.sprichtSelbst = false; }; s.speak(u);
+      u.voice = V; u.lang = V.lang || 'de-DE'; u.rate = z.dauer ? klemme(u.text.length / ((this.zps || 14) * (z.dauer + 0.15)), 0.95, 1.4) : klemme(1.02 * z.tempo, 0.9, 1.5);      // so schnell, dass die Zeile vor der nächsten fertig ist
+      u.pitch = z.wer === 'vor' ? 1.05 + 0.12 * (paar % 2) : 0.72 + 0.1 * (paar % 2); u.volume = klemme(this.ton.laut * (0.55 + 0.6 * g), 0, 1);
+      if (u.volume < 0.05) return; if (!this.sprichtSelbst) this.sprichtLaut = false; this.sprichtSelbst = true; let ab = 0; u.onstart = () => { ab = performance.now(); this.sprichtLaut = true; };
+      u.onerror = () => { if (!s.speaking && !s.pending) this.sprichtSelbst = false; }; u.onend = () => { const d = (performance.now() - ab) / 1000; if (ab && d > 0.5 && u.text.length > 14) this.zps = klemme((this.zps || 14) * 0.6 + u.text.length / d / u.rate * 0.4, 8, 22); u.onerror(); }; s.speak(u);
     } catch { /* ohne Sprachausgabe geht es weiter */ }
   }
 }

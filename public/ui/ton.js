@@ -49,13 +49,14 @@ export class Ton {
 
   // Jedes Bild: Was hört man hier gerade?
   umgebung(dt, o) {
+    this.zuletzt = o;
     if (!this.c || !this.an) return;
-    const L = this.lagen, t = this.c.currentTime, nah = Math.exp(-o.hoehe / 75), mittel = Math.exp(-o.hoehe / 260), setze = (n, x) => L[n].g.gain.setTargetAtTime(x * (this.duck ?? 1), t, 0.35);   // duck: der Chor der Andacht senkt Umgebung und Menge
+    const L = this.lagen, t = this.c.currentTime, nah = Math.exp(-o.hoehe / 75), mittel = Math.exp(-o.hoehe / 260), ruhig = (this.duck ?? 1) * (1 - 0.6 * (this.rede || 0)) * (1 - 0.35 * (this.musik || 0)), setze = (n, x) => L[n].g.gain.setTargetAtTime(x * ruhig, t, 0.35);   // duck: der Chor der Andacht senkt Umgebung und Menge, rede: jemand spricht, musik: die Weise von Nahem erklingt
     const kueste = Math.max(0.12, 1 - o.kueste / 34), still = 1 - 0.55 * o.eis;
     setze('brandung1', (0.10 + 0.30 * nah) * kueste * mittel * still); setze('brandung2', 0.36 * kueste * mittel * still); setze('meer', 0.30 * mittel);
     setze('wind', (0.05 + 0.16 * Math.min(1, o.hoehe / 120) + 0.16 * o.eis + 0.2 * o.dunkel) * Math.exp(-o.hoehe / 900)); setze('blaetter', 0.045 * nah * o.wald * still);
     setze('regen', 0.16 * o.nass * mittel); setze('regen2', 0.26 * o.nass * mittel); setze('grollen', Math.min(0.75, o.lava * 0.6 + o.beben * 0.4) * Math.exp(-o.hoehe / 700)); setze('brand', (o.lava * 0.25 + o.brand * 0.4) * mittel);
-    setze('stadt', o.stufe >= 4 ? 0.34 * o.dorf * nah : 0); const red = o.leute * nah * (o.stufe < 6 ? 1 : 0.6) * (1 - 0.7 * o.nacht); setze('volk', 0.20 * red); setze('volk2', 0.11 * red);
+    setze('stadt', o.stufe >= 4 ? 0.34 * o.dorf * nah : 0); const red = o.leute * nah * (o.stufe < 6 ? 1 : 0.6) * (1 - 0.7 * o.nacht); setze('volk', 0.085 * red); setze('volk2', 0.045 * red);      // nur ein fernes Gemurmel: Verstehen soll man die, die wirklich sprechen
     setze('grillen', 0.030 * o.nacht * o.wald * nah * still * (1 - o.nass)); setze('all', 0.34 * Math.min(1, Math.max(0, (o.hoehe - 700) / 2600)));
     // einzelne Laute
     const u = this.uhr; for (const k in u) u[k] -= dt;
