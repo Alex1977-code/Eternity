@@ -11,6 +11,7 @@ import { Stadt, netz } from './stadt.js';
 import { GUETE } from './guete.js';
 import { mitSchein } from './schein.js';
 import { massstab } from '../sim/umriss.js';
+import * as unterbau from './unterbau.js';
 
 export const TYPEN = ['haus', ...Object.keys(FORMEN)];
 const stufeVon = (b) => Math.max(0, Math.min(7, b.stufe | 0)), formVon = (b) => Math.abs(b.form ?? b.id % 8) | 0, hochVon = (b) => b.hoch ?? 0.5;
@@ -33,6 +34,12 @@ const RAEDER = {
 };
 // Überwucherte Ruinen: Büsche über eingefallenen Mauern
 const WILDWUCHS = () => [reihe(9, (i) => busch(0.2 + (i % 3) * 0.08, i, { x: Math.cos(i * 2.4) * (0.3 + i * 0.09), z: Math.sin(i * 2.4) * (0.3 + i * 0.09), y: 0.12 + (i % 3) * 0.12 })), reihe(6, (i) => kasten(0.2, 0.14, 0.16, '#8d867b', { x: Math.cos(i * 1.9) * 1.0, z: Math.sin(i * 1.9) * 1.0, ry: i, m: M.stein }))];
+
+// Die Tür liegt auf Höhe der Straße, bergab füllt der Unterbau die Lücke (unterbau.js). Zelte und Hütten rücken näher an den Boden
+export function hausHoehe(sim, b) {
+  const w = sim.welt, mitte = w.h(b.x, b.z); if (b.typ === 'hafen') return Math.max(0, (sim.erwaermung || 0) * 1.7); if (b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer') return mitte;
+  return Math.min(mitte + (stufeVon(b) ? 0.3 : 0.1), Math.max(mitte, w.h(b.x + Math.sin(b.rot), b.z + Math.cos(b.rot)))) - 0.03;
+}
 
 export class Bauten {
   constructor(szene) {
@@ -60,7 +67,7 @@ export class Bauten {
       if (!o) this.plaetze.set(b, o = { b, v }); Object.assign(o, { lauf, v, x: b.x, z: b.z, rot: b.rot, bau, stufe: b.stufe, form: b.form, hoch: b.hoch, erd, farbe: v.farbe, vst: v.stufe, ruine: b.ruine }); this._stelle(sim, o, b, v); wandel = true;
     }
     for (const [b, o] of this.plaetze) if (o.lauf !== lauf) { this._raeume(o); this.plaetze.delete(b); wandel = true; }
-    if (wandel) { this._bewegtes(sim); this._dachkarte(); } this.stadt.aktualisiere(sim); this._lichter(sim);
+    if (wandel) { unterbau.merke([...this.plaetze].map(([b, o]) => [b, o.tief, o.fuss, o.gr])); this._bewegtes(sim); this._dachkarte(); } this.stadt.aktualisiere(sim); this._lichter(sim);
   }
   // Wie hoch die Dächer reichen, je 2-Meter-Zelle: Vögel und Flugzeuge bleiben darüber
   _dachkarte() { const K = this.daecher ||= new Float32Array(100 * 100); K.fill(-99); for (const [b, o] of this.plaetze) { if (b.typ === 'feld' || !(o.hoehe > 0.5)) continue; const r = Math.ceil(((o.st?.f.breit || 1) * o.gr + 0.6) / 2), i0 = Math.floor((o.x + 100) / 2), j0 = Math.floor((o.z + 100) / 2), y = o.y + o.hoehe - kruemmung(o.x, o.z); for (let j = Math.max(0, j0 - r); j <= Math.min(99, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(99, i0 + r); i++) if (K[j * 100 + i] < y) K[j * 100 + i] = y; } }
@@ -70,17 +77,17 @@ export class Bauten {
     const L = this.licht ||= new Map(); L.clear(); let bekannt = false; for (const w of sim.wesen) if (w.volk >= 0 && w.haus && !w.tot) { bekannt = true; let h = L.get(w.haus); if (!h) L.set(w.haus, h = { n: 0, wach: 0 }); h.n++; if (!(w.ich && w.ich[31] === 1)) h.wach += w.drin === w.haus ? 1 : 0.55; }
     for (const [b, o] of this.plaetze) if (b.typ === 'haus' && b.bau >= 1 && !b.ruine && o.st) { const h = L.get(b.id), q = !bekannt ? -1 : !h || !h.wach ? 0 : Math.min(4, 1 + Math.ceil(h.wach / h.n * 3)); if (q === o.licht) continue; o.licht = q; this.c.setHSL(o.v.farbe, 0.6, 0.5); this.fest.faerbe(o.st, this.c, q < 0 ? 1 : 1.02 + q * 0.1); }
   }
-  _raeume(o) { for (const k of ['st', 'ger', 'gruen']) if (o[k]) { this.fest.weg(o[k]); o[k] = null; } }
+  _raeume(o) { for (const k of ['st', 'ger', 'gruen', 'unter']) if (o[k]) { this.fest.weg(o[k]); o[k] = null; } }
   _stelle(sim, o, b, v) {
-    const w = sim.welt, art = { ...b }, f = this.fest.form(schluessel(b), () => bauform(art)), st = stufeVon(b), vorn = 1.0, sx = Math.sin(b.rot), sz = Math.cos(b.rot), mitte = w.h(b.x, b.z);
-    // Die Tür liegt auf Höhe der Straße, bergab schaut das Fundament heraus
-    const h = b.typ === 'hafen' ? Math.max(0, (sim.erwaermung || 0) * 1.7) : b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer' ? mitte : Math.min(mitte + 0.3, Math.max(mitte, w.h(b.x + sx * vorn, b.z + sz * vorn))) - 0.03;
-    const y = h - (b.typ === 'feld' ? 0.05 : 0) + kruemmung(b.x, b.z), gr = massstab(b), hy = b.typ === 'haus' ? 0.94 + ((b.id * 37) % 11) / 11 * (st > 4 ? 0.3 : 0.14) : 1, fertig = b.bau >= 1, ruine = !!b.ruine, flach = b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer';
+    const w = sim.welt, art = { ...b }, f = this.fest.form(schluessel(b), () => bauform(art)), st = stufeVon(b);
+    const h = hausHoehe(sim, b), y = h - (b.typ === 'feld' ? 0.05 : 0) + kruemmung(b.x, b.z), gr = massstab(b), hy = b.typ === 'haus' ? 0.94 + ((b.id * 37) % 11) / 11 * (st > 4 ? 0.3 : 0.14) : 1, fertig = b.bau >= 1, ruine = !!b.ruine, flach = b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer';
     this.q.setFromEuler(this.e.set(ruine ? 0.05 : 0, b.rot, ruine ? 0.04 : 0));
     // Äcker, Weiden, Parks und Feuerstellen schmiegen sich an den Hang
     if (b.typ === 'feld' || b.typ === 'vieh' || b.typ === 'park' || b.typ === 'feuer') this.q.premultiply(QN.setFromUnitVectors(OBEN, NORM.set(w.h(b.x - 1.3, b.z) - w.h(b.x + 1.3, b.z), 2.6, w.h(b.x, b.z - 1.3) - w.h(b.x, b.z + 1.3)).normalize()));
     this.m.compose(this.p.set(b.x, y - (ruine ? 0.15 : 0), b.z), this.q, this.s.set(gr, gr * hy * (ruine ? 0.85 : flach ? Math.max(0.12, b.bau) : 1), gr));
     this.c.setHSL(v.farbe, 0.6, 0.5); if (!o.st) o.st = this.fest.stelle(f, this.m, this.c); else { this.fest.wechsle(o.st, f); this.fest.setze(o.st, this.m); }
+    // Am Hang füllt ein Unterbau die Lücke bis zum Boden
+    const tief = unterbau.tiefe(w, b, h, gr); o.tief = tief; o.fuss = h; if (tief < 0) { if (o.unter) { this.fest.weg(o.unter); o.unter = null; } } else { const g = this.fest.form(unterbau.name(b, tief), () => unterbau.form(art, tief), true); this.m.compose(this.p.set(b.x, y, b.z), this.q.setFromEuler(this.e.set(0, b.rot, 0)), this.s.set(gr, gr, gr)); if (o.unter) { this.fest.wechsle(o.unter, g); this.fest.setze(o.unter, this.m); } else o.unter = this.fest.stelle(g, this.m, this.c); }
     // Was noch gebaut wird, wächst Stein auf Stein, Verlassenes zerfällt von oben
     o.licht = undefined; this.fest.faerbe(o.st, this.c, ruine ? 2.75 : fertig || flach ? 1 : -Math.max(0.15, f.hoch * b.bau));
     o.y = y; o.gr = gr; o.hoehe = f.hoch * gr * hy;

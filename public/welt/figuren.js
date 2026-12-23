@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { trocken, verschuettet } from './wille.js';
 import { U, kruemmung } from './gemeinsam.js';
+import { hangHoehe } from './unterbau.js';
 import { schein } from './schein.js';
 import { tracht, trachtschritte } from './menschen.js';
 import { Instanzen } from './instanzen.js';
@@ -52,7 +53,7 @@ export class Figuren {
     if (this.bauten !== sim.gebaeudeVersion || this.welt !== sim.welt) { this.bauten = sim.gebaeudeVersion; this.welt = sim.welt; this.feuer.length = 0; const wege = []; for (const v of sim.voelker) { for (const b of v.haeuser) if (b.typ === 'feuer' && b.bau >= 1) this.feuer.push(b); for (const s of v.wege || []) if (s.art === 'bruecke') wege.push(s); } this.stege = wege.length ? { welt: sim.welt, voelker: [{ wege }] } : null; }
   }
   // Höhe, auf der jemand steht: Gelände oder Brücke
-  boden(x, z) { const h = this.welt.h(x, z); if (!this.stege || h > 2.4) return h; const b = brueckenHoehe(this.stege, x, z); return b === null || b < h ? h : b; }
+  boden(x, z) { const h = max(this.welt.h(x, z), hangHoehe(x, z)); if (!this.stege || h > 2.4) return h; const b = brueckenHoehe(this.stege, x, z); return b === null || b < h ? h : b; }
 
   // B: was für alle gilt: { a, dt, uhr, takt, lupe, meer, welle, nacht, sicht(x, y, z, r), kx, ky, kz, px, gang, auswahl }
   // Rückgabe: true, wenn die Figur zu sehen ist (auch im Haus gilt st.ort für Kamera und Auswahl)

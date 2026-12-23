@@ -1,6 +1,7 @@
 // Darstellung aller Lebewesen: je Form ein Instanz-Netz, Bewegung der Gliedmaßen im Shader.
 import * as THREE from 'three';
 import { U, RAUSCHEN, BEULE, kruemmung } from './gemeinsam.js';
+import { hangHoehe } from './unterbau.js';
 import { netzAus, inSchritten, arbeite, saeuger, rind, schaf, amphibie, fisch, fuehre, faerbe, verbinde } from './koerper.js';
 import { G } from '../sim/gene.js';
 import * as S from './saurier.js';
@@ -283,9 +284,11 @@ export class WesenBild {
   // Fein oder grob? Nach der Größe im Bild, mit etwas Nachlauf
   _fern(st, x, y, z, lang) { const B = this.B, g = lang * B.px / Math.sqrt((x - B.kx) ** 2 + (y - B.ky) ** 2 + (z - B.kz) ** 2 + 0.01); st.fern = g < NAH_TIER * (st.fern ? 1.08 : 0.92); return st.fern; }
 
+  // Das Gelände, auf dem Tiere stehen: samt den Böschungen unter Hütten am Hang
+  grund(w) { if (this.grundVon !== w) { this.grundVon = w; this.grundWelt = Object.create(w); this.grundWelt.h = (x, z) => Math.max(w.h(x, z), hangHoehe(x, z)); } return this.grundWelt; }
   // Arten mit eigenem Bauplan: Saurier, Echsen, Meerestiere, Vögel
   _art(sim, o, st, x, z, dist, auswahl) {
-    const { uhr, dt, meer } = this.B, w = sim.welt, g = o.gene, gr = g[G.GROESSE], BA = BILD[o.art], netz = this.koerper(o.art), M = this.masse[o.art] || OHNE_MASZ, werk = GANG[o.art] ? o.art : null, nenn = BA.masz * (0.5 + 0.55 * gr), k = Math.min(1, 0.35 + o.alter / 420) * nenn * clamp(dist / 90, 1, 1.6) * (0.92 + (o.id % 7) * 0.025), t = uhr + o.id * 1.7, eile = clamp(Math.sqrt(BA.masz / k), 0.8, 1.9), fliegt = BA.gang === 'flug', laeuft = BA.gang === 'lauf';
+    const { uhr, dt, meer } = this.B, w = this.grund(sim.welt), g = o.gene, gr = g[G.GROESSE], BA = BILD[o.art], netz = this.koerper(o.art), M = this.masse[o.art] || OHNE_MASZ, werk = GANG[o.art] ? o.art : null, nenn = BA.masz * (0.5 + 0.55 * gr), k = Math.min(1, 0.35 + o.alter / 420) * nenn * clamp(dist / 90, 1, 1.6) * (0.92 + (o.id % 7) * 0.025), t = uhr + o.id * 1.7, eile = clamp(Math.sqrt(BA.masz / k), 0.8, 1.9), fliegt = BA.gang === 'flug', laeuft = BA.gang === 'lauf';
     const lage = tierLage(o), s3 = 1 - Math.exp(-dt * 1.6); let yy, neig = 0, roll = 0, schlag, welle = 1, kopf = 0, liegt = 0; if (st.neu) st.liegt = lage[0]; st.liegt += (lage[0] - st.liegt) * s3; st.kopf += (lage[1] - st.kopf) * s3;
     if (!fliegt && !laeuft) { this.ufer(st, w, x, z, M, k, meer - (BA.tiefe ?? 0.5), dt); x += st.ax; z += st.az; }
     x += st.wx; z += st.wz; st.rad = Math.max(M.breit, (M.vorn - M.hinten) * 0.17) * k;
@@ -319,7 +322,7 @@ export class WesenBild {
 
   // Zellen, Fische, Amphibien, Säugetiere, Urmenschen ohne Volk und das Vieh
   _tier(sim, o, st, x, z, auswahl, schaf = false) {
-    const { uhr, dt, meer, welle: we, lupe, nacht } = this.B, w = sim.welt, g = o.gene, gr = g[G.GROESSE], h = w.h(x, z), jung = Math.min(1, 0.5 + o.alter / 160), imWasser = h < meer && !trocken(x, z), t = uhr + o.id * 1.7, f = schaf || o.art === 'vieh' ? 4 : Math.min(o.form, 5), kr = kruemmung(x, z), c = this.c;
+    const { uhr, dt, meer, welle: we, lupe, nacht } = this.B, w = this.grund(sim.welt), g = o.gene, gr = g[G.GROESSE], h = w.h(x, z), jung = Math.min(1, 0.5 + o.alter / 160), imWasser = h < meer && !trocken(x, z), t = uhr + o.id * 1.7, f = schaf || o.art === 'vieh' ? 4 : Math.min(o.form, 5), kr = kruemmung(x, z), c = this.c;
     if (f === 5) { this.menschen.zeige(sim, o, st, null, x, z); if (o.id === auswahl) this._ring(st.ort.x, st.ort.y, st.ort.z, 0.75 * lupe); return; }
     let y = kr + (imWasser ? spiegel(x, z) : h), k = jung * lupe, neig = 0, roll = 0, breit = 1, hoch = 1, lang = 1, name, haut = null, kopf = 0, liegt = 0, zahm = schaf || o.art === 'vieh' || o.zahm !== undefined && o.zahm !== null;
     const art = this.arten.get(o.sippe), ton = farbton(g, art), zier = g[G.ZIER], eigen = (Math.abs(o.sippe) * 0.618) % 1, lage = schaf ? FREI : tierLage(o), s3 = 1 - Math.exp(-dt * 2); if (st.neu) st.liegt = lage[0]; st.liegt += (lage[0] - st.liegt) * s3; st.kopf += (lage[1] - st.kopf) * s3;
