@@ -12,7 +12,7 @@ import { POSE, W, WERTE, AUS_ZUFALL, hueftHoehe, tun, imHaus, stufe } from './ha
 import { kleide, schluessel, wuchs, kindskopf } from './aussehen.js';
 import { brueckenHoehe } from '../sim/siedlung.js';
 import { gehe } from './gang.js'; import { inSchritten, arbeite } from './koerper.js';
-import { GUETE } from './guete.js';
+import { GUETE } from './guete.js'; import { Raum } from './raum.js'; import { kartenstand } from '../sim/wege.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, { sin, cos, abs, min, max, PI, hypot, atan2, floor } = Math, TAU = PI * 2;
 // Ab welcher Höhe in Bildpunkten die feine und die mittlere Fassung gezeigt wird, und wie viele feine höchstens
@@ -48,7 +48,7 @@ export class Figuren {
   }
 
   anfang(sim, B) {
-    this.B = B; this._raum(); this._baue(); for (const o of this.netze.values()) o.i = 0; schein.leer(); this.nah = this.gross = 0; this.zahlen[0] = this.zahlen[1] = this.zahlen[2] = 0;
+    this.B = B; this._baue(); for (const o of this.netze.values()) o.i = 0; schein.leer(); this.nah = this.gross = 0; this.zahlen[0] = this.zahlen[1] = this.zahlen[2] = 0;
     // Feuerstellen und Brücken ändern sich nur beim Bauen
     if (this.bauten !== sim.gebaeudeVersion || this.welt !== sim.welt) { this.bauten = sim.gebaeudeVersion; this.welt = sim.welt; this.feuer.length = 0; const wege = []; for (const v of sim.voelker) { for (const b of v.haeuser) if (b.typ === 'feuer' && b.bau >= 1) this.feuer.push(b); for (const s of v.wege || []) if (s.art === 'bruecke') wege.push(s); } this.stege = wege.length ? { welt: sim.welt, voelker: [{ wege }] } : null; }
   }
@@ -58,20 +58,19 @@ export class Figuren {
   // B: was für alle gilt: { a, dt, uhr, takt, lupe, meer, welle, nacht, sicht(x, y, z, r), kx, ky, kz, px, gang, auswahl }
   // Rückgabe: true, wenn die Figur zu sehen ist (auch im Haus gilt st.ort für Kamera und Auswahl)
   zeige(sim, o, st, v, x, z) {
-    let dt = this.B.dt; const B = this.B, t = B.uhr + o.id * 1.7, M = st.mensch ||= { p: new Float32Array(WERTE), aus: new Float32Array(WERTE), tu: { pose: POSE.steht, g: [], mit: 0 }, pose: null, hin: 0, nr: -1, sig: -1, kl: null, ox: 0, oz: 0, blick: NaN, stufe: 2, s: (o.id * 0.618) % 1, kopf: 0, ph: 0, g: 0, lid: 0, rec: null, netz: null, rest: 0, klein: 0, wx: 0, wz: 0 };
+    let dt = this.B.dt; const B = this.B, t = B.uhr + o.id * 1.7, M = st.mensch ||= { p: new Float32Array(WERTE), aus: new Float32Array(WERTE), tu: { pose: POSE.steht, g: [], mit: 0 }, pose: null, hin: 0, nr: -1, sig: -1, kl: null, ox: 0, oz: 0, blick: NaN, stufe: 2, s: (o.id * 0.618) % 1, kopf: 0, ph: 0, g: 0, lid: 0, rec: null, netz: null, rest: 0, klein: 0, zx: 0, zz: 0, rx: 0, rz: 0, eil: 0, da: -1, bx: undefined, bz: 0, frisch: true, qx: 0, qz: 0, qn: -9 };
     // Außerhalb des Bildes genügt der Ort, und ganz fern jedes zweite oder dritte Bild: Die übrigen wiederholen das letzte
     // Zufälle (zufaelle.js): Wer mitfährt, gerettet wird oder hilft, hat einen Eintrag mit Ort und Haltung
     const ort = st.ort, wen = B.nr + o.id, bord = this.bord && this.bord.size ? this.bord.get(o.id) : undefined; if (bord) { if (bord.weg) { ort.x = bord.x; ort.y = bord.y; ort.z = bord.z; ort.innen = true; st.x = bord.x; st.z = bord.z; M.netz = null; return false; } if (bord.x !== undefined) { x = bord.x; z = bord.z; } if (M.ox || M.oz) M.ox = M.oz = 0; }
     if (M.kl && !bord && o.id !== B.auswahl) {
       if (!B.sicht(x, ort.y + 0.4, z, 4.2)) { if (wen % 12 === 0) { M.innen = imHaus(sim, o, v); ort.y = kruemmung(x, z) + this.boden(x, z); } M.ox = M.oz = 0; M.netz = null; st.x = ort.x = x; st.z = ort.z = z; st.r = o.r; st.g = 0; ort.innen = M.innen; return false; }
-      if (M.netz && M.klein && wen % M.klein) { const n = M.netz, j = n.platz(); n.A.set(M.rec, j); this.zahlen[2]++; M.rest += dt; return true; }
+      if (M.netz && M.klein && wen % M.klein) { M.da = B.nr; const n = M.netz, j = n.platz(); n.A.set(M.rec, j); this.zahlen[2]++; M.rest += dt; return true; }
     } if (M.rest) { dt = Math.min(0.1, dt + M.rest); M.rest = 0; }
     // Was tut sie? Bei jeder Änderung sofort, sonst achtmal je Sekunde reihum
     const sig = (o.re ? o.re.ab * 2 + (sim.takt >= o.re.ab ? 1 : 0) : 0) + (o.posse ? 1e6 : 0) + (o.tempo > 0.05 ? 3e6 : 0) + (o.flieht ? 7e6 : 0) + (o.betet ? 1.3e7 : 0) + (o.ich ? o.ich[31] * 3e7 : 0) + (o.sagt ? o.sagt.bis * 11 : 0) + (o.tat + 1) * 5e9; let tu = M.tu;
     if (sig !== M.sig || wen % 8 === 0 || !M.kl) {
       M.sig = sig; this.tun(sim, o, v, tu, B.nacht); M.innen = imHaus(sim, o, v);
       if (tu.pose !== M.pose) { if (M.pose) M.p.set(M.aus); M.pose = tu.pose; M.hin = 0; } if (!M.kl || wen % 64 === 0 && schluessel(o, v) !== M.kl.schluessel) M.kl = kleide(o, v, M.kl || {}); M.erwachsen = o.alter > 260;
-      if (!this.eng || M.klein || tu.mit || bord || M.innen) M.wx = M.wz = 0; else if (wen % 24 === 0) this._platz(o.id, x + M.ox, z + M.oz, M);
       M.blick = NaN; if (tu.pose.rund && !tu.mit) { let bd = 22; for (const f of this.feuer) { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < bd && d > 0.15) { bd = d; M.blick = atan2(f.z - z, f.x - x); } } }
     }
     if (bord) { M.innen = false; if (bord.pose) { const n = bord.pose === 'sitzt' && bord.x !== undefined ? 'sitzt' : AUS_ZUFALL[bord.pose]; if (n) { tu.pose = POSE[n]; tu.g = tu.pose.g; tu.mit = 0; M.blick = NaN; M.sig = -1; } } }
@@ -79,15 +78,16 @@ export class Figuren {
     const kl = M.kl, pose = tu.pose, alt = o.alter, jung = wuchs(alt), h0 = this.boden(x, z), meer = B.meer, k = 0.5 * kl.hoch * jung * (0.97 + o.gene[5] * 0.08) * B.lupe * (o.char ? 1.06 : 1); let r = bord && bord.r !== undefined ? bord.r : M.blick === M.blick ? M.blick : o.r, ph = -1; const deck = bord && bord.y !== undefined;
     // Miteinander: einander ansehen, umarmen, an der Hand gehen
     let zx = 0, zz = 0; const mit = tu.mit && B.gang.get(tu.mit); if (mit) {
-      const dx = mit.x - (x + M.ox), dz = mit.z - (z + M.oz), d = hypot(dx, dz) || 1e-3; if (d < 3) {
+      const dx = mit.x - (x + M.ox), dz = mit.z - (z + M.oz), d = hypot(dx, dz) || 1e-3; if (d < (M.eil ? 4.5 : 3)) {      // wer schon zusammengefunden hat, verliert sich im Gedränge nicht gleich wieder
         const n = pose.name; if (n === 'hand') { if (tu.mit < o.id) { const c = cos(mit.r), s = sin(mit.r), seite = (dx * -s + dz * c) > 0 ? -1 : 1, b = 0.54 * k; zx = mit.x - s * seite * b - x; zz = mit.z + c * seite * b - z; r = mit.r; ph = mit.ph; M.seite = -seite; } else { const c = cos(st.r), s = sin(st.r); M.seite = (dx * -s + dz * c) > 0 ? 1 : -1; } }
         else if (n === 'ruecken') r = atan2(-dz, -dx); else if (n === 'umarmt') { r = atan2(dz, dx); const f = (d - 0.34 * k) / d * 0.5; zx = M.ox + dx * f; zz = M.oz + dz * f; } else if (n === 'sitzt' || n === 'sitztLang') { if (!(M.blick === M.blick)) r = mit.r; } else r = atan2(dz, dx);
       }
     }
-    if (pose.kreis) { const w = t * (pose.kreis > 1.2 ? 1.5 : 1.05) + M.s * 6, b = pose.kreis * 0.5 * jung; zx = cos(w) * b - b; zz = sin(w * 0.93) * b; } else if (pose.schritt) { const c = sin(t * 1.9) * pose.schritt * k * 2; zx = cos(st.r) * c; zz = sin(st.r) * c; } if (pose.dreht) r = o.r + t * pose.dreht; zx += M.wx; zz += M.wz;
-    { const g = 1 - Math.exp(-dt * (pose.kreis ? 5 : 3)); M.ox += (zx - M.ox) * g; M.oz += (zz - M.oz) * g; } x += M.ox; z += M.oz;
+    if (pose.kreis) { const w = t * (pose.kreis > 1.2 ? 1.5 : 1.05) + M.s * 6, b = pose.kreis * 0.5 * jung; zx = cos(w) * b - b; zz = sin(w * 0.93) * b; } else if (pose.schritt) { const c = sin(t * 1.9) * pose.schritt * k * 2; zx = cos(st.r) * c; zz = sin(st.r) * c; } if (pose.dreht) r = o.r + t * pose.dreht; M.zx = zx; M.zz = zz; M.eil = zx || zz ? (pose.kreis ? 5 : 3) : 0; if (M.da < B.nr - 1) M.frisch = true; M.da = B.nr; x += M.ox; z += M.oz;      // den Versatz rechnet _raum, vor dem nächsten Bild
     // Wer mitfährt (Ballon, Deck, Boot), wird getragen und macht keine Schritte, auch wenn sein Ort sich bewegt
     if (bord && bord.x !== undefined && !bord.flucht) { st.x = x; st.z = z; }
+    // Wer ruht und nur beiseite rückt, geht nicht: Der Körper gleitet mit, statt sich in die Schieberichtung zu drehen und halb aufzustehen
+    { const ax = M.ox - M.qx, az = M.oz - M.qz; if (!bord && !M.eil && M.qn >= B.nr - 3 && abs(o.x - o.px) + abs(o.z - o.pz) < 0.01) { st.x += ax; st.z += az; } M.qn = B.nr; M.qx = M.ox; M.qz = M.oz; }
     gehe(st, x, z, r, 'mensch', null, k, clamp(Math.sqrt(0.5 / k), 0.7, 1.5), 0.95 * k, dt); if (ph >= 0 && st.g > 0.05) st.ph = ph;
     if (bord && bord.r !== undefined) st.r = r; const h = M.ox || M.oz ? this.boden(x, z) : h0, trocken_ = !deck && trocken(x, z), tief = deck || trocken_ ? -1 : meer - h, kr = kruemmung(x, z), steht = 1 - min(1, st.g * 4);
     // Waten bis zur Brust, dann schwimmen
@@ -124,9 +124,22 @@ export class Figuren {
   _liegt(x, z, fx, fz, wie, rx, ry, rz) {
     this.q.setFromEuler(this.e.set(rx, ry, rz)); if (wie <= 0) return this.q; const w = this.welt, e = 0.35, n = this.n ||= new THREE.Vector3(), q = this.q2 ||= new THREE.Quaternion(); n.set(w.h(x - e, z) - w.h(x + e, z), 2 * e, w.h(x, z - e) - w.h(x, z + e)).normalize(); this.p.y += (w.h(fx, fz) - w.h(x, z)) * wie; return this.q.premultiply(q.setFromUnitVectors(OBEN, n).slerp(GERADE, 1 - wie));
   }
-  // Niemand steht in einem anderen: zwei- bis dreimal je Sekunde sehen, wer zu nah ist, und weich beiseite rücken. Aus der Ferne sieht man es nicht, dann entfällt es
-  _raum() { const K = this.raster ||= new Map(); this.eng = this.B.lupe < 1.3; if (!this.eng || this.B.nr % 24) return; for (const l of K.values()) l.length = 0; for (const [id, st] of this.B.gang) { const M = st.mensch; if (!M || st.ort.innen) continue; const k = floor(st.ort.x / 1.2) * 4096 + floor(st.ort.z / 1.2); let l = K.get(k); if (!l) K.set(k, l = []); l.push(st.ort.x, st.ort.z, id); } if (K.size > 3000) K.clear(); }
-  _platz(id, x, z, M) { let ax = 0, az = 0; const i = floor(x / 1.2), j = floor(z / 1.2), K = this.raster; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = K.get((i + a) * 4096 + j + b); if (l) for (let q = 0; q < l.length; q += 3) { if (l[q + 2] === id) continue; let dx = x - l[q], dz = z - l[q + 1], d = hypot(dx, dz); if (d > 0.4) continue; if (d < 0.02) { const w = id * 2.4; dx = cos(w); dz = sin(w); d = 1; } const u = (0.4 - min(d, 0.4) + (d === 1 ? 0.4 : 0)) * 0.5 / d; ax += dx * u; az += dz * u; } } const l = hypot(ax, az); if (l > 0.35) { ax *= 0.35 / l; az *= 0.35 / l; } M.wx = M.wx * 0.5 + ax; M.wz = M.wz * 0.5 + az; }
+  // Platz für jeden (raum.js): alle, die eben im Bild waren, dazu die Tiere, die Wagen und wen ein Zufall führt
+  _raum(sim, stadt = null) {
+    const R = this.raum ||= new Raum(), B = this.B; if (B.dt > 0 && B.lupe >= 2.4 && B.nr % 2) { this.warte = B.dt; return; } const dt = B.dt > 0 ? B.dt + (this.warte || 0) : 0; this.warte = 0; R.leer(); const gang = B.gang, vor = B.nr - 1; let einer = false;      // ganz aus der Ferne genügt jedes zweite Bild, näher würde es ruckeln
+    for (const o of sim.wesen) {
+      const st = gang.get(o.id); if (!st) continue; const M = st.mensch; if (M && M.da === vor && M.kl && !st.ort.innen) {
+        if (this.bord && this.bord.has(o.id)) { R.fest(o.id, st.ort.x, st.ort.z, 0, 0, 0.13 * B.lupe); M.bx = undefined; continue; }
+        const x = o.px + (o.x - o.px) * B.a, z = o.pz + (o.z - o.pz) * B.a, p = M.pose, still = o.tempo <= 0.05, fest = p && (p.w[W.N] || p.w[W.S] || p.w[W.H] || p.w[W.K]) || o.betet; einer = true;
+        R.mensch(M, o.id, x, z, 0.5 * M.kl.hoch * wuchs(o.alter) * B.lupe, M.zieht ? 0.35 : !still ? 1 : fest ? 0.15 : 0.3, p === POSE.umarmt || p === POSE.hand ? M.tu.mit : 0, dt, M.frisch); M.frisch = false;
+      } else { if (M) M.bx = undefined; if (!(st.leib > 0)) continue; if (!B.sicht(st.ort.x, st.ort.y, st.ort.z, st.halb + 4)) st.qx = undefined; else { const q = st.ort, vx = st.qx === undefined ? 0 : (q.x - st.qx) / dt, vz = st.qx === undefined ? 0 : (q.z - st.qz) / dt, h = st.halb; st.qx = q.x; st.qz = q.z; R.fest(o.id, q.x, q.z, hypot(vx, vz) < 9 ? vx : 0, hypot(vx, vz) < 9 ? vz : 0, st.leib, cos(st.r) * h, sin(st.r) * h); } }
+    }
+    if (einer && stadt) for (const g of stadt.wagen) {      // die Leute gehen dem Wagen aus dem Weg; wer ihn zieht, bleibt an der Deichsel
+      if (g.r === null || g.x === undefined) continue; const f = stadt.lose.form(g.f.name), r = f.quer; if (!(r > 0) || !B.sicht(g.x, sim.welt.h(g.x, g.z), g.z, 5)) { g.qx = undefined; continue; } const s = sin(g.r), c = cos(g.r), m = (f.vorn + f.hinten) / 2, h = max(0.01, (f.vorn - f.hinten) / 2 - r), vx = g.qx === undefined ? 0 : (g.x - g.qx) / dt, vz = g.qx === undefined ? 0 : (g.z - g.qz) / dt, geht = hypot(vx, vz) < 9; g.qx = g.x; g.qz = g.z;
+      const wagen = R.fest(-1 - (g.id || 0), g.x + s * m, g.z + c * m, geht ? vx : 0, geht ? vz : 0, r, s * h, c * h); if (g.wer) wagen.id = wagen.mit = g.id;
+    }
+    if (einer) R.loese(dt, kartenstand(sim), this.stege ? this.halt ||= (x, z, ox, oz) => brueckenHoehe(this.stege, x, z) === null || brueckenHoehe(this.stege, x + ox, z + oz) !== null : null);
+  }
   _stueck(name, f, M, hose, akz, haut, form, muster = 0) { const o = this._teil(name); if (o) this._setze(o, this.m, f[0], f[1], f[2], M, hose, akz, haut, form % 262144 + muster); }      // Muster nur auf dem Kleid, Haare haben ihr eigenes
   // Der Schein einer Flamme oder eines Bildschirms. Wohin er fällt, entscheidet jede Oberfläche selbst (schein.js)
   leuchte(x, z, r, stark, art) { const n = this.B.nacht; if (n > 0.1) schein.licht(x, kruemmung(x, z) + max(this.boden(x, z), this.B.meer) + (art === 'feuer' ? 0.7 : 0.75), z, r, n * stark * (art === 'feuer' ? 3.5 : 2.5), art === 'schirm' ? 'schirm' : 'flamme'); }

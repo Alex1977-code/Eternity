@@ -88,6 +88,8 @@ export function karte(sim) {
   let k = KARTE.get(sim); if (!k) KARTE.set(sim, k = new Karte()); letzteSim = sim; letzte = k; if (k.takt === sim.takt && k.version === sim.gebaeudeVersion) return k; k.takt = sim.takt;
   let n = (sim.zuf?.version || 0) * 7919; for (const v of sim.voelker) n += v.haeuser.length + (v.wege?.length || 0) * 4096; if (k.version !== sim.gebaeudeVersion || k.n !== n) { k.version = sim.gebaeudeVersion; k.n = n; k.baue(sim); } return k;
 }
+// Die Karte, wie sie zuletzt gebraucht wurde, nur zum Ansehen (welt/raum.js): Das Bild baut nichts um, was die Simulation liest
+export const kartenstand = (sim) => KARTE.get(sim) || null;
 // Wer auf einmal in einer Wand steht (ein Neubau, ein Stoß, eine Geburt), tritt zur nächsten Wand hinaus. true: stand drin
 export function tritHeraus(sim, w, t = 0.3) {
   const K = karte(sim), k = K.bei(w.x, w.z); if (!k) return false; const L = K.lage(k, w.x, w.z), pu = K.a[k] + RAND - Math.abs(L.u), pv = K.b[k] + RAND - Math.abs(L.v), c = K.c[k], s = K.s[k];

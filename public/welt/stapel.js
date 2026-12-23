@@ -28,7 +28,7 @@ export class Stapel extends THREE.BatchedMesh {
   _baue(f, nah) {
     if (f[nah ? 'nah' : 'fern'] >= 0) return; Object.assign(DETAIL, nah ? { k: FEIN.k, fern: false } : { k: 0.45, fern: true }); let g; try { g = fuege(f.bau()); } finally { Object.assign(DETAIL, { k: 1, fern: false }); }
     const p = g.attributes.position.count, i = g.index.count; if (this.unusedVertexCount < p || this.unusedIndexCount < i) this._platz(p, i, f);
-    f[nah ? 'nah' : 'fern'] = this.addGeometry(g); g.computeBoundingBox(); f.hoch = g.boundingBox.max.y; f.breit = Math.max(g.boundingBox.max.x, -g.boundingBox.min.x, g.boundingBox.max.z, -g.boundingBox.min.z); g.dispose();
+    f[nah ? 'nah' : 'fern'] = this.addGeometry(g); g.computeBoundingBox(); f.hoch = g.boundingBox.max.y; f.breit = Math.max(g.boundingBox.max.x, -g.boundingBox.min.x, g.boundingBox.max.z, -g.boundingBox.min.z); f.quer = Math.max(g.boundingBox.max.x, -g.boundingBox.min.x); f.vorn = g.boundingBox.max.z; f.hinten = g.boundingBox.min.z; g.dispose();
   }
   // Ist der Speicher voll, fliegen zuerst ungenutzte Formen hinaus, erst dann wächst der Puffer
   _platz(p, i, neu) {
