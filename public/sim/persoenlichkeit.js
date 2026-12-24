@@ -7,6 +7,8 @@ import { STAATEN, staat, wunschStaat } from './politik.js';
 import { FUELLE, MENSCH_ZUG, MENSCH_WORT, INTERESSEN, STAERKEN, SCHWAECHEN, EIGENHEITEN, AENGSTE, ABNEIGUNGEN, SPEISEN, TIER_ZUG, TIER_WORT, TIER_STAERKEN, TIER_SCHWAECHEN, TIER_PLAETZE, TIER_FUTTER, GRUPPEN, ENDUNG, VORSATZ, ZELL_ZUG, ZELL_WORT, TIER_SPIEL, MASCHINE_MEINUNG, MASCHINE_EIGEN, MASCHINE_ZUG } from './wesensart.js';
 
 // Plätze in w.ich. 0 bis 11: Züge von 0 bis 100 (Reihenfolge wie MENSCH_ZUG, die ersten sechs sind ZUEGE aus charakter.js)
+// Mann oder Frau: dieselbe Regel wie in den Texten (wille.js, charakter.js). Stimme (ui/naehe.js) und Aussehen (welt/aussehen.js) richten sich danach
+export const weiblich = (w) => (w.char ? !!w.char.frau : (w.id * 2654435761 >>> 0) % 2 === 1);
 export const I = { MUT: 0, GUETE: 1, NEUGIER: 2, EHRGEIZ: 3, FROHSINN: 4, TREUE: 5, FLEISS: 6, GESELLIG: 7, ORDNUNG: 8, REIZBAR: 9, GENUSS: 10, EULE: 11,
   INT: 12, STARK: 15, SCHWACH: 16, EIGEN: 17, ANGST: 18, ABNEIGUNG: 19, SPEISE: 20,
   ERL: 21, ERLW: 22, GOTT: 23, KRIEG: 24, NOT: 25,          // letztes Erlebnis und wie frisch es ist, Erfahrung mit Gott (50 = neutral), mit Krieg, mit Hunger

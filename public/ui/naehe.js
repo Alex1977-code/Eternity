@@ -1,10 +1,9 @@
 // Was man von Nahem hört: erhabene Musik beim Heranzoomen und Bewohner, die man versteht.
 // Die Musik ist eigens für dieses Spiel komponiert und entsteht live. Zufall nur in Ton und Oberfläche, die Welt merkt davon nichts.
 import { Szene, SKALEN, tonart, REZEPT, hallImpuls } from './chor.js';
-import { streu } from '../sim/persoenlichkeit.js';
+import { streu, weiblich } from '../sim/persoenlichkeit.js';
 
 const klemme = (x, a, b) => (x < a ? a : x > b ? b : x), stufig = (a, b, x) => { const t = klemme((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const weiblich = (w) => (w.char ? !!w.char.frau : (w.id * 2654435761 >>> 0) % 2 === 1);      // wie in sim/wille.js
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const grad = (s, d) => { const l = SKALEN[s], n = l.length; return l[((d % n) + n) % n] + 12 * Math.floor(d / n); };
 const wahl = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

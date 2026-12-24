@@ -67,6 +67,12 @@ test('Wer ruht und beiseite rückt, dreht sich nicht und steht nicht auf; nach e
   assert.ok(t > 100, `${t} geprüft`); assert.ok(l.some((o) => Math.hypot(b.gang.get(o.id).mensch.ox, b.gang.get(o.id).mensch.oz) > 0.1), 'sie rücken auseinander'); assert.ok(dreh < 0.3, `dreht sich um ${dreh.toFixed(2)}`); assert.ok(g < 0.12, `geht ${g.toFixed(2)}`);
   const vor = weit(); assert.ok(vor > 0.15, `${vor}`); for (let i = 0; i < 3; i++) bild(0); auf({ x: w.x + 400, z: w.z + 400 }); for (let i = 0; i < 3; i++) bild(0); auf(w); for (let i = 0; i < 4; i++) bild(0); assert.ok(weit() > vor * 0.6, `nach dem Schwenk ${weit().toFixed(2)} statt ${vor.toFixed(2)}`);
 });
+test('Gesicht, Bart und Stimme passen zu Mann und Frau', async () => {
+  const { kleide } = await import('../public/welt/aussehen.js'), { weiblich } = await import('../public/sim/persoenlichkeit.js'), { Sprecher } = await import('../public/ui/naehe.js'), s = dorf(); let m = 0, f = 0, bart = 0;
+  for (const w of s.wesen) { if (w.volk < 0) continue; const q = Object.assign(Object.create(w), { alter: 500, linie: 0 }), v = s.voelker.find((x) => x.id === w.volk); for (const char of [null, { frau: true }, { frau: false }]) { q.char = char; const o = kleide(q, v, {}), frau = weiblich(q), p = Sprecher.klang(q).pitch; assert.equal(o.gesicht >= 4, !frau, `${w.id}: Gesicht`); assert.ok(!(frau && o.bart), `${w.id}: Bart`); assert.equal(p > 0.92, frau, `${w.id}: Stimme ${p}`); frau ? f++ : m++; if (o.bart) bart++; } }
+  assert.ok(m > 20 && f > 20 && bart > 5, `${m} ${f} ${bart}`);
+});
+test('Der Schatten unter den Füßen liegt auf der Böschung, nicht im Hang darunter', () => { const t = readFileSync(new URL('../public/welt/wesen.js', import.meta.url), 'utf8'); assert.ok(/F\.anfang\(B, kamera \? this\.grund\(sim\.welt\) : null\)/.test(t)); });
 test('Jedes Wesen hat einen vollständigen Steckbrief', () => {
   const alle = [[dorf(), 0]]; { const s = new Simulation(5); for (let i = 0; i < 300; i++) s.schritt(); for (const w of s.wesen) if (!w.ich) Pe.geburt(s, w); alle.push([s, 0]); }
   for (const [s] of alle) for (const w of s.wesen) {

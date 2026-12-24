@@ -1,7 +1,7 @@
 // Wie sieht dieser Mensch aus? Körperbau, Haut, Haar, Kleidung und Hut aus Anlagen, Alter, Beruf, Zeit, Wohlstand und Geschmack.
 // Reine Rechnung ohne Three.js und ohne Zufall: derselbe Mensch sieht immer gleich aus. Neu bestimmt wird nur, wenn sich sein Leben ändert.
 import { G } from '../sim/gene.js';
-import { I, streu } from '../sim/persoenlichkeit.js';
+import { I, streu, weiblich } from '../sim/persoenlichkeit.js';
 import { beruf } from '../sim/tagesablauf.js';
 
 const klemm = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x), lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -44,7 +44,7 @@ export function schluessel(w, v) { const b = w.volk >= 0 && w.ich ? beruf(w, v) 
 // Füllt o: tracht, haar, bart, hut (Namen oder ''), oben/haarf/hutf (lineares RGB), hose/akz/haut/haarp (gepackt), breit, tief, hoch, bauch, schulter, muster, krumm (Alter), kopf, gesicht, zug1, zug2
 export function kleide(w, v, o = {}) {
   const u = (k) => streu(w.id, k, 90), st = v ? v.stufe || 0 : 0, b = v && w.ich ? beruf(w, v) : null, g = w.gene, ich = w.ich, z = (i) => (ich ? ich[i] / 100 : 0.5), alt = klemm((w.alter / Math.max(1, w.maxAlter) - 0.55) / 0.35), kind = w.alter < 130, VF = v ? volksfarbe(v) : hex('#8a6a4a'), arm = ((w.id * 13) % 100) / 100, reich = klemm((0.35 - arm) / 0.35), notig = klemm((arm - 0.7) / 0.3) * (st > 0 ? 1 : 0);
-  const bau = u(1), breitGebaut = bau > 0.5, frueh = !v || v.wissen < 60;
+  const breitGebaut = !weiblich(w), bau = u(1) > 0.5 === breitGebaut ? u(1) : 1 - u(1), frueh = !v || v.wissen < 60;
   o.maschine = w.linie === 1; o.schluessel = schluessel(w, v);
   // Körperbau: Größe, Schultern, Bauch. Arbeit und gute Küche sieht man
   o.hoch = 0.94 + u(2) * 0.09 + (breitGebaut ? 0.025 : -0.015) - alt * 0.03; o.breit = 0.9 + 0.13 * g[G.MUSKEL] + u(3) * 0.08 + (z(I.GENUSS) - 0.5) * 0.1 + alt * 0.02; o.tief = 0.92 + u(4) * 0.12 + (z(I.GENUSS) - 0.5) * 0.12;
