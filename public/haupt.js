@@ -15,6 +15,7 @@ import { Effekte, SANFT } from './welt/effekte.js';
 import { Blick, WEIT } from './welt/kamera.js';
 import { Ton } from './ui/ton.js';
 import { Chor } from './ui/chor.js';
+import { Naehemusik, Sprecher } from './ui/naehe.js';
 import { SprachKI } from './ui/sprachki.js';
 import { SYMBOLE } from './ui/symbole.js';
 import { Stammbaum } from './ui/stammbaum.js';
@@ -72,7 +73,7 @@ const puffer = new THREE.WebGLRenderTarget(16, 16, bildpuffer(renderer, GUETE.ms
 const komposition = new EffectComposer(renderer, puffer), gluehen = new UnrealBloomPass(new THREE.Vector2(16, 16), 0.26, 0.6, 1.25), verschattung = new Schatten(kamera, GUETE.ao), film = new Film();
 komposition.addPass(new RenderPass(szene, kamera)); komposition.addPass(verschattung); if (GUETE.bloom) komposition.addPass(gluehen); komposition.addPass(new OutputPass()); komposition.addPass(film);
 
-const ton = new Ton(), ki = new SprachKI(), chor = new Chor(ton);
+const ton = new Ton(), ki = new SprachKI(), chor = new Chor(ton), nahmusik = new Naehemusik(ton, chor), sprecher = new Sprecher(ton, chor);
 // sim: der Schauplatz, den man gerade sieht. haupt: die Insel mit der Weltgeschichte. orte: alle bewohnten Länder
 let sim = new Simulation(Math.floor(Math.random() * 1e9)), haupt = sim, laeuft = false, tempo = 1, rest = 0, auswahl = null, zielen = null, an = null;
 const erde = new Erde(szene, renderer, () => { $('#laden').textContent = ''; });
@@ -136,14 +137,17 @@ function licht() {
 }
 
 // ---------- Was man hier gerade hört ----------
-let hoerUhr = 0; const hoer = { kueste: 60, wald: 0, dorf: 0, leute: 0, feuer: 0, bau: 0, stufe: 0, tiere: 0 };
+let hoerUhr = 0; const hoer = { kueste: 60, wald: 0, dorf: 0, leute: 0, feuer: 0, bau: 0, stufe: 0, tiere: 0, volk: null };
 function hoere(dt) {
   if ((hoerUhr -= dt) < 0) {
     hoerUhr = 0.4; const o = blick.ort, w = sim.welt, r = 12 + blick.dist * 0.35; let k = 60; for (let a = 0; a < 6.28; a += 0.5) for (let d = 0; d < 48; d += 4) if (w.h(o.x + Math.cos(a) * d, o.z + Math.sin(a) * d) < 0.2) { k = Math.min(k, d); break; }
     const nah = (q) => Math.hypot(q.x - o.x, q.z - o.z) < r; let gr = 0, n = 0; for (let a = 0; a < 6.28; a += 0.7) { gr += w.essen(o.x + Math.cos(a) * r * 0.5, o.z + Math.sin(a) * r * 0.5) * (w.h(o.x + Math.cos(a) * r * 0.5, o.z + Math.sin(a) * r * 0.5) > 1 ? 1 : 0); n++; }
+    const zahl = new Map(); for (const q of sim.wesen) if (q.volk >= 0 && nah(q)) zahl.set(q.volk, (zahl.get(q.volk) || 0) + 1); const wer = [...zahl].sort((a, b) => b[1] - a[1])[0]; hoer.volk = wer ? sim.volk(wer[0]) : null;
     const h = sim.voelker.flatMap((v) => v.haeuser.filter(nah).map((b) => ({ b, v }))); Object.assign(hoer, { kueste: k, wald: Math.min(1, gr / n * 1.3), dorf: Math.min(1, h.length / 12), leute: Math.min(1, sim.wesen.filter((q) => q.volk >= 0 && nah(q)).length / 22), feuer: h.some(({ b }) => b.typ === 'feuer') ? 1 : 0, bau: h.some(({ b }) => b.bau < 1) ? 1 : 0, stufe: h.reduce((m, { v }) => Math.max(m, v.stufe || 0), 0), tiere: sim.wesen.filter((q) => q.form === 4 && q.volk < 0 && nah(q)).length });
   }
   ton.umgebung(tempo ? dt : 0, { ...hoer, hoehe: U.uKamHoehe.value, nass: U.uNass.value, eis: U.uEis.value, nacht: U.uNacht.value, lava: U.uLava.value, beben: Math.min(1, effekte.beben), brand: U.uBrand.value.w, dunkel: U.uDunkel.value, leben: sim.zeitalter });
+  // Von Nahem: erhabene Musik, und wer eine Sprechblase hat, ist auch zu hören
+  const nahbei = { laeuft, tempo, sim, dist: blick.dist, fern: blick.ort.fern, volk: hoer.volk, handy, unheil: Math.max(U.uDunkel.value, Math.min(1, effekte.beben), U.uLava.value * 0.8, U.uBrand.value.w * 0.7), blasen, B: flaeche.clientWidth, H: flaeche.clientHeight }; sprecher.bild(dt, nahbei); nahmusik.bild(dt, nahbei);
 }
 
 // ---------- Schleife ----------
@@ -578,7 +582,8 @@ function zeigeSonne() { $('#sonne').textContent = 'Immer Tag'; $('#sonne').setAt
 $('#sonne').onclick = () => { erde.modus = erde.modus === 'lauf' ? 'tag' : 'lauf'; sim.sonneSteht = erde.modus === 'tag' ? sim.takt : undefined; zeigeSonne(); }; zeigeSonne();
 const zeigeTon = () => { $('#tonknopf').textContent = ton.an ? 'Ton an' : 'Ton aus'; }; $('#tonknopf').onclick = () => { ton.schalte(); zeigeTon(); }; zeigeTon();
 $('#laut').value = ton.laut * 100; $('#laut').oninput = (e) => { ton.lautstaerke(e.target.value / 100); zeigeTon(); }; $('#laut').onchange = () => ton.glocke();
-const chorHaken = $('#chorsprache'), zeigeChor = () => { chorHaken.checked = chor.sprache; chorHaken.disabled = !chor.sprachKI || !chor.stimmen.length; $('#chorinfo').textContent = chor.info(); }; chorHaken.onchange = () => { chor.schalteSprache(chorHaken.checked); zeigeChor(); }; chor.melden = zeigeChor; zeigeChor();
+const chorHaken = $('#chorsprache'), zeigeChor = () => { chorHaken.checked = chor.sprache; chorHaken.disabled = !chor.sprachKI || !chor.stimmen.length; $('#chorinfo').textContent = chor.info(); }; chorHaken.onchange = () => { chor.schalteSprache(chorHaken.checked); zeigeChor(); }; chor.melden = zeigeChor;
+const sprichHaken = $('#gespraechsprache'), musikHaken = $('#nahmusik'), zeigeNah = () => { sprichHaken.checked = sprecher.an; sprichHaken.disabled = !chor.sprachKI || !chor.stimmen.length; musikHaken.checked = nahmusik.an; }; sprichHaken.onchange = () => { sprecher.schalte(sprichHaken.checked); zeigeNah(); }; musikHaken.onchange = () => nahmusik.schalte(musikHaken.checked); chor.melden = () => { zeigeChor(); zeigeNah(); }; chor.melden();
 addEventListener('pointerdown', () => { if (laeuft) ton.start(); }); listenTasten(document); knopfLos(document); wischSchutz($('#steuer')); wischSchutz(bewohner.wahl); sanftSchalter($('#sanft'), SANFT, matchMedia('(prefers-reduced-motion: reduce)'));
 const zufallInfo = new Zufallmeldung($('#zufall'), $('#zufallmelden'), { meldung: zufallMeldung, ort: (z) => zufall.ort(z), blick, vorher: () => { waehleAus(null); zeigeRegion(null); oeffneBlatt(null); }, handy: () => handy, winkel: (p, d, n) => zufall.sicht(p, d, n, blick.winkel) });   // T11 Zufälle
 $('#zurinsel').onclick = () => { blick.folge = null; zeigeRegion(null); fliegeNach(null); };
@@ -633,5 +638,5 @@ const entsteht = (x) => { $('#vorhang i').style.setProperty('--w', x); $('#vorha
 
 // Für Tests und Neugierige in der Konsole
 window.eternity = { ki, regler, GUETE, charaktere, zuPerson, get denkt() { return denkt; }, get sim() { return sim; }, get haupt() { return haupt; }, orte, reise, besuche, ladeStand, sichern, blick, erde, effekte, U, renderer, setzeWelt, oberflaeche, Simulation, film(sek) { for (let t = 0; t < sek; t += 1 / 30) male(1 / 30); zuletzt = performance.now(); }, vor(n) { for (let i = 0; i < n; i++) sim.schritt(); sim.signale.length = 0; oberflaeche(); } };
-window.eternity.chor = chor; Object.assign(window.eternity, { zufall, zufallInfo, wesen, bauten, insel, kamera, szene, male });
+window.eternity.chor = chor; window.eternity.nah = { nahmusik, sprecher, ton, blick, blasen }; Object.assign(window.eternity, { zufall, zufallInfo, wesen, bauten, insel, kamera, szene, male });
 Object.assign(window.eternity, { wille, macht, takt, shader, freierWinkel, verschattung });

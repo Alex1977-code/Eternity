@@ -35,7 +35,7 @@ Die Grafik passt sich dem Gerät an. Unter Menü, Grafik kannst du die Stufe sel
 | Staatsformen | „Gründet eine Demokratie“, „Werdet Kommunisten“, „Ihr sollt einen König haben“. Ob sie folgen, hängt vom Glauben ab |
 | Opfer | „Bringt mir ein Opfer“. Opfer erscheinen rechts oben: annehmen oder verschmähen |
 | Die Welt | „Zur Erde“, dann „Reiche“: Länder, Grenzen, Kriege. Ein Klick auf ein Land zeigt seine Lage |
-| Klang | Menü, Lautstärke. Der Schalter „Gesprochener Chor“ gilt für die Andacht |
+| Klang | Menü, Lautstärke. Der Schalter „Gesprochener Chor“ gilt für die Andacht, „Bewohner sprechen“ für die Sprechblasen, „Erhabene Musik“ für das Heranzoomen |
 | Ein Wesen ansehen | Anklicken: Du siehst, was es gerade tut, seinen Tagesplan, Charakter, Stärken, Schwächen, Vorlieben, Meinungen, Beziehungen und sein neuronales Netz. Du kannst auch nur mit ihm sprechen |
 | Stammbaum | Knopf oben: alle Arten von der ersten Zelle bis heute |
 | Bewohner | Rechts „Bewohner“: alle Figuren mit Suche und Filtern, zum Beispiel Verliebte, Zerstrittene oder Nachteulen. Berühmte Charaktere tragen Namensschilder und haben ein Lebensziel und ein Tagebuch |
@@ -78,6 +78,8 @@ Jede Figur, die du siehst, ist genau ein Lebewesen mit eigenem Netz, eigenem Nam
 Am Himmel und auf der Insel zeigen sich Naturschauspiele wie Nordlicht, Komet, Meeresleuchten oder Geysire, alle paar Minuten eines von selbst, passend zu Wetter und Tageszeit.
 
 Wenn ein Volk dich anbetet, erklingt eine eigene Melodie, je nach Zeit mit Flöte und Trommel, Leier, Harfe und Orgel, Orchester, E-Piano und Gitarre, Synthesizern mit Echo oder Glasklängen. Die Gebete dauern bei 1× 11 Sekunden, der Chor singt gut vier Sekunden länger: Ein Vorsänger ruft, der Chor antwortet, zwei Verspaare aus der Mitte folgen (manchmal mehr), und alle singen den Schluss über dem Schlussakkord, bevor die Musik weich ausklingt. Der Text steht im Bild. Die Worte sprechen die deutschen Stimmen deines Geräts.
+
+Auch außerhalb der Andacht wird es von Nahem feierlich: Chor ohne Worte, Streicher, Harfe und eine Leitstimme, die zum Zeitalter passt. Die Weisen rechnet das Spiel selbst, jede einmal im Hintergrund, danach spielt es sie nur noch ab. Was in den Sprechblasen steht, sagen die Bewohner hörbar, immer nur einer auf einmal, bei einfachem Tempo. Umgebung, Musik und Chor treten dann zurück.
 
 ## Arten und Stammbaum
 

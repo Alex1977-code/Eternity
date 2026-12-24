@@ -59,6 +59,14 @@ test('Gezeigt wird jeder lebende Mensch genau einmal, wer im Haus ist, bleibt un
   const w = s.wesen.find((q) => q.volk >= 0 && !q.drin); k.position.set(w.x, s.welt.h(w.x, w.z) + 4, w.z + 7); k.lookAt(w.x, s.welt.h(w.x, w.z), w.z); k.updateMatrixWorld(); for (let i = 0; i < 400; i++) bild(i % 6 === 0); assert.ok(b.menschen.zahlen[0] > 0, `${b.menschen.zahlen}`);
 });
 
+test('Wer ruht und beiseite rückt, dreht sich nicht und steht nicht auf; nach einem Schwenk in der Pause steht niemand im anderen', () => {
+  const s = dorf(), b = new WesenBild(new THREE.Scene()), k = new THREE.PerspectiveCamera(42, 1.5, 0.5, 9000), l = s.wesen.filter((q) => q.volk >= 0 && !q.drin).slice(0, 6), w = l[0]; let t = 0, uhr = 1; const auf = (o) => { k.position.set(o.x, s.welt.h(o.x, o.z) + 12, o.z + 14); k.lookAt(o.x, s.welt.h(o.x, o.z), o.z); k.updateMatrixWorld(); };
+  l.forEach((o, i) => { o.x = o.px = w.x + i * 0.04; o.z = o.pz = w.z; o.r = i; o.tempo = 0; o.drin = null; }); s.wesen = l; auf(w); let a = 0; const bild = (dt) => { uhr += dt; if (dt) a = a ? 0 : 0.3; b.bild(s, a, uhr, 20, null, k); };      // dt = 0: angehalten
+  const weit = () => { let d = 9; for (const p of l) for (const q of l) if (p !== q && !b.gang.get(p.id).mensch.tu.mit && !b.gang.get(q.id).mensch.tu.mit) d = Math.min(d, Math.hypot(b.gang.get(p.id).ort.x - b.gang.get(q.id).ort.x, b.gang.get(p.id).ort.z - b.gang.get(q.id).ort.z)); return d; };
+  const geher = l[5]; geher.tempo = 1; geher.r = 0; let dreh = 0, g = 0; for (let i = 0; i < 150; i++) { geher.px = w.x - 2.2 + i * 0.03; geher.x = geher.px + 0.02; bild(1 / 30); if (i > 2) for (const o of l) { if (o === geher) continue; const st = b.gang.get(o.id), M = st.mensch; if (M.tu.mit || M.blick === M.blick) continue; t++; dreh = Math.max(dreh, Math.abs(Math.atan2(Math.sin(st.r - o.r), Math.cos(st.r - o.r)))); g = Math.max(g, st.g); } }
+  assert.ok(t > 100, `${t} geprüft`); assert.ok(l.some((o) => Math.hypot(b.gang.get(o.id).mensch.ox, b.gang.get(o.id).mensch.oz) > 0.1), 'sie rücken auseinander'); assert.ok(dreh < 0.3, `dreht sich um ${dreh.toFixed(2)}`); assert.ok(g < 0.12, `geht ${g.toFixed(2)}`);
+  const vor = weit(); assert.ok(vor > 0.15, `${vor}`); for (let i = 0; i < 3; i++) bild(0); auf({ x: w.x + 400, z: w.z + 400 }); for (let i = 0; i < 3; i++) bild(0); auf(w); for (let i = 0; i < 4; i++) bild(0); assert.ok(weit() > vor * 0.6, `nach dem Schwenk ${weit().toFixed(2)} statt ${vor.toFixed(2)}`);
+});
 test('Jedes Wesen hat einen vollständigen Steckbrief', () => {
   const alle = [[dorf(), 0]]; { const s = new Simulation(5); for (let i = 0; i < 300; i++) s.schritt(); for (const w of s.wesen) if (!w.ich) Pe.geburt(s, w); alle.push([s, 0]); }
   for (const [s] of alle) for (const w of s.wesen) {

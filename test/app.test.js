@@ -116,5 +116,5 @@ test('Fertige Android-App: Unterschrift, Rechte, Ausrichtung, vollständiger Inh
   assert.deepEqual([...r.inhalt.keys()].filter((p) => p.startsWith('assets/')).sort(), [...soll.inhalt.keys()].map((p) => `assets/${p}`).sort()); for (const [p, b] of soll.inhalt) if (p !== 'index.html') assert.equal(r.inhalt.get(`assets/${p}`).crc, crc32(b), `${p} ist verändert`);
 });
 test('Fertiger Web-Ordner: Dateiliste und Prüfsummen stimmen', { skip: existsSync(join(FERTIG, 'web/sw.js')) ? false : 'noch nicht gebaut (node app/baue.mjs)' }, () => {
-  const o = join(FERTIG, 'web'), l = JSON.parse(/DATEIEN = (\[\[.*\]\]);/.exec(readFileSync(join(o, 'sw.js'), 'utf8'))[1]); assert.deepEqual([...l.map(([p]) => p), 'sw.js'].sort(), dateien(o).sort()); for (const [p, h] of l) assert.equal(summe(readFileSync(join(o, p))), h, p);
+  const o = join(FERTIG, 'web'), l = JSON.parse(/DATEIEN = (\[\[.*\]\]);/.exec(readFileSync(join(o, 'sw.js'), 'utf8'))[1]); assert.deepEqual([...l.map(([p]) => p), 'sw.js'].sort(), dateien(o).filter((p) => p !== '_headers').sort()); for (const [p, h] of l) assert.equal(summe(readFileSync(join(o, p))), h, p);
 });
