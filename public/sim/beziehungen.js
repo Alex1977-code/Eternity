@@ -9,6 +9,7 @@ import { merke } from './seele.js';
 import { schlaeft } from './tagesablauf.js';
 import { DIALOGE, GEDANKEN, epocheVon } from './dialoge.js';
 import { karte } from './wege.js';
+import { gehtempo, WEGDAUER } from './tempo.js';
 import { ziehZusammen, ziehAuseinander } from './siedlung.js';
 
 // ---------- Zeitmaß ----------
@@ -25,8 +26,8 @@ const SCHRITT = 16;      // so oft geht ein Mensch auf andere zu
 export const ART = { BEKANNT: 0, FREUND: 1, RIVALE: 2, VERLIEBT: 3, PAAR: 4, BUND: 5, EX: 6, FAMILIE: 7, FEIND: 8, KORB: 9, SPIEL: 10 };
 // Der Rest steht in einem Feld aus Ganzzahlen: w.band
 export const B = { AHN: 0, EX: 6, KIND: 7, ZANK: 8, ZANKBIS: 9, RUHE: 10, VOR: 11, TREFF: 12, TRAUER: 13, LERN: 14, SPRICHT: 19, MIT: 20, POSE: 21, GETRENNT: 22, MUSSE: 23, GEBOREN: 24,
-  // nicht gespeichert: wie lange die laufende Tat dauert und wie lange eine ganze dauern würde, auf welcher Seite man gerade um ein Haus geht, seit wann, wie weit es da noch war, die nächste Ecke und das Ziel; wann man zuletzt am Ziel einer Pause war, in welchem Haus, und welcher Stand der Karte da galt
-  DAUER: 25, GANZ: 26, SEITE: 27, SEITE_AB: 28, SEITE_D: 29, ECK_X: 30, ECK_Z: 31, ZIEL_X: 32, ZIEL_Z: 33, DA: 34, TUER: 35, TUER_BAU: 36 };
+  // nicht gespeichert: wie lange die laufende Tat dauert und wie lange eine ganze dauern würde, auf welcher Seite man gerade um ein Haus geht, wie lange schon (Hundertstel Takte im Laufschritt), wie weit es da noch war, die nächste Ecke und das Ziel; wann man zuletzt am Ziel einer Pause war, in welchem Haus, und welcher Stand der Karte da galt
+  DAUER: 25, GANZ: 26, SEITE: 27, SEITE_ZEIT: 28, SEITE_D: 29, ECK_X: 30, ECK_Z: 31, ZIEL_X: 32, ZIEL_Z: 33, DA: 34, TUER: 35, TUER_BAU: 36 };
 const BAND = 37, SCHUTZ = [0, 40, 26, 70, 1e4, 1e4, 4, 5, 30, 10, 0];
 export const bekannteGrenze = (w) => (w.char ? 10 : 6);
 export function stelleVor(w) {
@@ -156,7 +157,7 @@ export function imGespraech(sim, w) {
   // Man kann reden und dabei weiterarbeiten. Wer auf dem Weg zur Arbeit ist, bleibt nur für Wichtiges stehen.
   if (w.tat >= 0) { if ((w.zx - w.x) ** 2 + (w.zz - w.z) ** 2 < 16) { if (w.rest > 1) w.rest--; } else if (w.tat !== 4 && b[B.POSE] < 8) return false; }
   const dx = o.x - w.x, dz = o.z - w.z, d = Math.hypot(dx, dz); if (d > 0.01) w.r = Math.atan2(dz, dx); w.tempo = 0;
-  if (d > 1.25 && d < 15) { const t = Math.min(0.22, (d - 1.15) / 2), x = w.x + dx / d * t, z = w.z + dz / d * t, h = sim.welt.h(x, z) - sim.welt.meer; if (h > -0.35 && h < 15 && sim.welt.drin(x, z) && !karte(sim).bei(x, z)) { w.x = x; w.z = z; w.tempo = t; } }
+  if (d > 1.25 && d < 15) { const t = Math.min(gehtempo(w), (d - 1.15) / 2), x = w.x + dx / d * t, z = w.z + dz / d * t, h = sim.welt.h(x, z) - sim.welt.meer; if (h > -0.35 && h < 15 && sim.welt.drin(x, z) && !karte(sim).bei(x, z)) { w.x = x; w.z = z; w.tempo = t; } }
   return true;
 }
 // Sichtbare Haltung zu jemandem: '' | 'reden' | 'gestikulieren' | 'ruecken' | 'hand' | 'umarmen' | 'sitzen'. Die andere Person steht in haltungMit(w).
@@ -386,9 +387,9 @@ export function beziehungsNeigung(sim, w, aus, stunde = -1) {
 const nahe = (w, o, r) => (o.x - w.x) ** 2 + (o.z - w.z) ** 2 < r * r;
 // Zu wem zieht es w bei dieser Tätigkeit? null: zu niemand Bestimmtem
 export function zielPerson(sim, w, tat) {
-  const b = w.band; if (!b) return null; const t = sim.takt, weit = 60;
+  const b = w.band; if (!b) return null; const t = sim.takt, weit = 60 / WEGDAUER;      // besucht wird, wer zu Fuß zu erreichen ist
   const h = vorhabenVon(sim, w); if (h && VORHABEN[h.was].tat === tat && h.faul !== w.id) { const c = finde(sim, h.chef === w.id ? h.leute.find((i) => i !== w.id) : h.chef); if (c && nahe(w, c, weit)) return c; }
-  if (tat !== 4) { const p = w.liebe > 0 && finde(sim, w.liebe); return p && p.tat === tat && nahe(w, p, 30) ? p : null; }
+  if (tat !== 4) { const p = w.liebe > 0 && finde(sim, w.liebe); return p && p.tat === tat && nahe(w, p, 30 / WEGDAUER) ? p : null; }
   let best = null, summe = 0;
   for (const e of w.bez) {
     const o = finde(sim, e[0]); if (!o || o.volk < 0 || !nahe(w, o, weit)) continue; const streit = b[B.ZANK] === o.id;

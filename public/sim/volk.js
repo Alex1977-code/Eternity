@@ -15,11 +15,12 @@ import { imBlick } from './blick.js';
 import { lebeCharaktere, willenskraft } from './charakter.js';
 import { sinne, lehre, frage, baueKoerper, bund } from './nachher.js';
 import { I, geschick, lernkraft, werdePerson, erfahrenAlle } from './persoenlichkeit.js';
-import { alltag, neigung, pausiert, raste, trefft, wecke, verbrauch, schlaeft, andachtszeit, unterbrich, tatDauer, geschafft, arbeitsort, fischt, beruf, KIND, LEBENSTEMPO } from './tagesablauf.js';
+import { alltag, neigung, pausiert, raste, trefft, wecke, verbrauch, schlaeft, andachtszeit, unterbrich, tatDauer, geschafft, arbeitsort, fischt, beruf, zuSpaet, uferDaheim, KIND, LEBENSTEMPO } from './tagesablauf.js';
 import { B, imGespraech, beziehungsNeigung, zielPerson, lohnZuschlag, arbeitsFaktor, elternpaar, wirdEltern, vorhabenVon, VORHABEN, stelleVor, verwandt, finde, ERWACHSEN } from './beziehungen.js';
 import { wahrnehmungsNeigung } from './wahrnehmung.js';
 import { AUFWAND, altarFuer, baustelle, bautempo, bauplatz, ersterOrt, ergaenzeOrte, fertig, gibHeim, heimat, lebeSiedlung, ortVon, plane, platzFuerVolk, naechsterBau, reiseweg, stelleAltaere, wohnraum } from './siedlung.js';
-import { schritt, tritHeraus, vorbei, WEG } from './wege.js';
+import { schritt, tritHeraus, vorbei, WEG, karte } from './wege.js';
+import { gehtempo, eiltempo, renntempo, WEGDAUER, ERREICHBAR } from './tempo.js';
 import { neigung as himmelsneigung, lohn as himmelslohn, gefuehrt } from './wille.js';
 export { bauplatz, plane };
 import { schliesseAn } from './siedlung.js';
@@ -99,7 +100,7 @@ export function gruendeVolk(sim, ort, name = null, farbe) {
   return v;
 }
 export function trittBei(sim, w, v, eltern, partner) {
-  w.volk = v.id; w.name = w.name || personenName(sim.z); w.tat = -1; w.rest = 0; v.pop++; gibHeim(v, w, eltern);
+  w.volk = v.id; w.name = w.name || personenName(sim.z); w.tat = -1; w.rest = 0; w.drin = 0; v.pop++; gibHeim(v, w, eltern);
   if (!w.talent) { beseele(sim, w, eltern, partner); werdePerson(sim, w, eltern || null, partner || eltern || null); w.ich[I.TUT] = 0; }
   stelleVor(w); if (eltern && w.linie !== 1 && finde(sim, eltern.id) === eltern) wirdEltern(sim, w, eltern, partner);      // In ferne Länder wandern nur die Ahnen aus, nicht die Familie
   w.maxAlter = Math.max(w.maxAlter, sim.z.bereich(800, 1250));
@@ -149,9 +150,14 @@ function waehle(sim, w, v) {
 const besuchVon = (sim, w) => zielPerson(sim, w, 4);
 function zielFuer(sim, w, v, a) {
   const r = sim.z, welt = sim.welt, o = heimat(v, w); let zu = null; w.pfad = undefined;
-  const bei = (o, d) => { const q = r.bereich(0, 6.283); w.zx = o.x + Math.cos(q) * d; w.zz = o.z + Math.sin(q) * d; };
+  // Wer geht, bleibt in seinem Viertel: Gesammelt, gebaut und gelernt wird rund ums eigene Haus, nicht irgendwo im Ort
+  const eigen = w.haus && karte(sim).haus.get(w.haus), daheim = eigen && !eigen.ruine ? eigen : o;
+  // In einer großen Stadt ist die Ortsmitte zu weit: Dann trifft man sich im eigenen Viertel, und Schule oder Tempel am anderen Ende der Stadt sind nicht die eigenen
+  const viertel = (daheim.x - o.x) ** 2 + (daheim.z - o.z) ** 2 < ERREICHBAR ** 2 ? o : daheim;
+  // Wer schon dort ist, sucht sich keinen neuen Platz am anderen Ende, sondern rückt nur ein Stück: Im Gehen kostete jeder Platzwechsel sonst die halbe Arbeit
+  const bei = (o, d) => { const q = r.bereich(0, 6.283), e = Math.hypot(w.x - o.x, w.z - o.z); if (e < d * 1.15 && e > 0.3) { const k = Math.min(1, d / e); w.zx = o.x + (w.x - o.x) * k + Math.cos(q) * 0.3; w.zz = o.z + (w.z - o.z) * k + Math.sin(q) * 0.3; } else { w.zx = o.x + Math.cos(q) * d; w.zz = o.z + Math.sin(q) * d; } };
   // Das nächste Haus zuerst: In einen anderen Ort geht nur, wer dort etwas findet, was es zu Hause nicht gibt
-  const haus = (typ) => { const h = naechsterBau(sim, w, typ, true); return h && (h.ort === w.heim || Math.hypot(h.x - o.x, h.z - o.z) < 30) ? h : null; };
+  const haus = (typ) => { const h = naechsterBau(sim, w, typ, true); return h && (h.ort === w.heim || Math.hypot(h.x - o.x, h.z - o.z) < ERREICHBAR) && (h.x - daheim.x) ** 2 + (h.z - daheim.z) ** 2 < FERN * FERN ? h : null; };
   w.rest = 34;
   // Wer bei einem gemeinsamen Vorhaben dabei ist, geht dorthin
   const vh = vorhabenVon(sim, w); if (vh && vh.faul !== w.id && VORHABEN[vh.was].tat === a && !(a === 5 && v.imKrieg)) { bei(vh, a === 5 ? 6 : 2); if (a === 5) w.rest = 60; return ueberLand(v, w); }
@@ -159,19 +165,21 @@ function zielFuer(sim, w, v, a) {
   if (a === 0) {
     let bw = -1;
     for (let i = 0; i < 9; i++) {
-      const q = r.bereich(0, 6.283), d = r.bereich(2, i < 6 ? 15 : 24), x = o.x + Math.cos(q) * d, z = o.z + Math.sin(q) * d, h = welt.h(x, z) - welt.meer;
+      const q = r.bereich(0, 6.283), d = r.bereich(2, i < 6 ? 15 : 24) / WEGDAUER, x = daheim.x + Math.cos(q) * d, z = daheim.z + Math.sin(q) * d, h = welt.h(x, z) - welt.meer;
       if (h < -0.3 || h > 13) continue;
-      const wert = welt.essen(x, z) - Math.hypot(x - w.x, z - w.z) * 0.015;
+      const wert = welt.essen(x, z) - Math.hypot(x - w.x, z - w.z) * 0.015 * WEGDAUER;
       if (wert > bw) { bw = wert; w.zx = x; w.zz = z; }
     }
-  } else if (a === 1) { const eigene = baustelle(v, w) || r.wahl(v.haeuser.filter((h) => h.ort === w.heim)) || o; bei(eigene, 1.5); }
-  else if (a === 2) bei(haus('schule') || o, 2.4);
-  else if (a === 3) bei(haus('tempel') || haus('denkmal') || o, 2.6);
+    // Wer am Wasser wohnt, sucht auch dort: Muscheln, Krebse, Fisch. Früher führte der weite Weg von selbst oft ans Ufer
+    const u = uferDaheim(sim, w); if (u && welt.essen(u[0], u[1]) + UFER - Math.hypot(u[0] - w.x, u[1] - w.z) * 0.015 * WEGDAUER > bw) { w.zx = u[0]; w.zz = u[1]; }
+  } else if (a === 1) { let eigene = baustelle(v, w) || r.wahl(v.haeuser.filter((h) => h.ort === w.heim)) || o; if (eigene.bau >= 1 && (eigene.x - w.x) ** 2 + (eigene.z - w.z) ** 2 > 64) eigene = daheim; bei(eigene, 1.5); }      // ausgebessert wird in der Nachbarschaft
+  else if (a === 2) bei(haus('schule') || daheim, 2.4);
+  else if (a === 3) bei(haus('tempel') || haus('denkmal') || viertel, 2.6);
   else if (a === 4 && trefft(sim, w, v, besuchVon)) ;      // Feuer, Wirtshaus, Markt oder Besuch, je nach Tagesplan
   else if (a === 4 && (zu = zielPerson(sim, w, 4)) && !zu.drin) bei(zu, 1.2);
   else if (a === 4) {
     // Markt und Platz ziehen an, ab und zu besucht man Verwandte im Nachbarort
-    const fern = v.orte?.length > 1 && r.chance(0.08) ? r.wahl(v.orte) : o; if (fern !== o && !fern.ruine) bei(fern, r.bereich(1.5, 5)); else bei(r.chance(0.35) && haus('markt') || o, r.bereich(1.5, 6));
+    const fern = v.orte?.length > 1 && r.chance(0.08 / WEGDAUER) ? r.wahl(v.orte) : o; if (fern !== o && !fern.ruine) bei(fern, r.bereich(1.5, 5)); else bei(r.chance(0.35) && haus('markt') || viertel, r.bereich(1.5, 6));
   } else {
     const f = v.imKrieg && sim.voelker.find((o) => v.krieg[o.id]);
     if (f) bei(f.orte?.length ? f.orte.reduce((a, b) => (Math.hypot(b.x - w.x, b.z - w.z) < Math.hypot(a.x - w.x, a.z - w.z) ? b : a)) : f, 4); else bei(o, r.bereich(10, 24));
@@ -185,11 +193,25 @@ const gehe = (sim, w, v) => (w.pfad ? reise(sim, w, v) : schreite(sim, w));
 // Auf der Straße geht es von Wegpunkt zu Wegpunkt, auch über Brücken
 function reise(sim, w, v) {
   const p = w.pfad[0], zx = w.zx, zz = w.zz, dx = p[0] - w.x, dz = p[1] - w.z, d = Math.hypot(dx, dz); if (d < 1) { w.pfad.shift(); if (!w.pfad.length) w.pfad = undefined; return false; }
-  if (p[2]) { const t = Math.min(d, 0.24 + w.gene[G.MUSKEL] * 0.1); w.x += dx / d * t; w.z += dz / d * t; w.r = Math.atan2(dz, dx); w.tempo = t; return false; }
+  if (p[2]) { const t = Math.min(d, tempo(sim, w) * 1.15); w.x += dx / d * t; w.z += dz / d * t; w.r = Math.atan2(dz, dx); w.tempo = t; return false; }
   w.zx = p[0]; w.zz = p[1]; const da = schreite(sim, w); if (!da && v.bauten?.bahnhof) schreite(sim, w); w.zx = zx; w.zz = zz; if (da) w.pfad = undefined; return false;
 }
-const UMWEG = 0.56;      // so viel zählt ein Umwegtakt zur Arbeit (0,28: nur Weg, 1: wie Arbeit). Abgeglichen an der Vollendung über 14 Startwerte, damit die Zeitalter so lange dauern wie vor den echten Grundrissen
-const schreite = (sim, w) => schritt(sim, w, w.zx, w.zz, (0.2 + w.gene[G.MUSKEL] * 0.1) * (w.krank ? 0.5 : 1));
+// So viel zählt ein Takt unterwegs zur Arbeit (1: wie Arbeit), auf geradem Weg und auf einem Umweg um Häuser und Felsen. Seit der Alltag nah am eigenen Haus liegt, sind die Menschen im Gehen
+// so viele Takte unterwegs wie früher im Laufschritt, deshalb gelten die alten Werte. Abgeglichen an der Vollendung über 14 Startwerte, damit die Zeitalter so lange dauern wie zu der Zeit, als alle rannten
+const WEGZEIT = 0.28, UMWEG = 0.56;
+const UFER = 0.3;      // so viel lieber als auf die Wiese geht ans Ufer, wer am Wasser wohnt
+// Gerannt wird auf der Flucht, im Kampf und auf der Jagd, sonst geht man (tempo.js). Zwei Ausnahmen, sonst käme mancher nie mehr heim:
+// Wer weit von zu Hause ist, weiter als man an einem Tag geht (heimkehrende Krieger und Jäger, Reisende zwischen den Orten), eilt im Laufschritt,
+// und wer zur Schlafenszeit noch nicht daheim ist, schreitet schneller aus
+const FERN = 2 * ERREICHBAR;
+function tempo(sim, w) {
+  if (w.flieht || w.tat === 5) return renntempo(w); const v = sim.volk(w.volk), h = w.haus && karte(sim).haus.get(w.haus), o = h && !h.ruine ? h : heimat(v, w);
+  return (o.x - w.x) ** 2 + (o.z - w.z) ** 2 > FERN * FERN ? renntempo(w) : zuSpaet(sim, w, v) ? eiltempo(w) : gehtempo(w);
+}
+// Wer schon am Ziel steht (näher als 0,7, siehe schritt), braucht kein Tempo
+const schreite = (sim, w) => schritt(sim, w, w.zx, w.zz, (w.zx - w.x) ** 2 + (w.zz - w.z) ** 2 < 0.48 ? 0 : tempo(sim, w));
+// Wie schnell läuft man zu dem, was man bemerkt hat? Gerannt wird zu Hilfe, vor dem Gewitter unters Dach und, wer weit weg ist, auf Gottes Ruf. Zu Fest, Taufe und Neubau geht man mit langen Schritten
+const reaktionstempo = (w, e, d) => (e.eilt || e.was === 'helfen' || e.was === 'fliehen' ? renntempo(w) : e.ruf ? klemme(d / Math.max(1, e.rest * 0.7), gehtempo(w), renntempo(w)) : eiltempo(w));
 
 // Innehalten und zeigen, was Gottes Tat auslöst
 function zeigeReaktion(sim, w) {
@@ -200,7 +222,7 @@ function zeigeReaktion(sim, w) {
   w.tat = -1; w.betet = false;
   if (e.art === 'flucht') { w.flieht = true; w.zx = w.x - dx / d * 5; w.zz = w.z - dz / d * 5; schreite(sim, w); if (sim.takt % 2) schreite(sim, w); return true; }
   w.flieht = false;
-  if (e.art === 'herbei' && d > (e.dach ? 0.5 : 1.6 + (w.id % 5) * 0.7)) { w.zx = e.x; w.zz = e.z; if (!schreite(sim, w)) { if (e.eilt) schreite(sim, w); return true; } }
+  if (e.art === 'herbei' && d > (e.dach ? 0.5 : 1.6 + (w.id % 5) * 0.7)) { w.zx = e.x; w.zz = e.z; const t = reaktionstempo(w, e, d); if (!schritt(sim, w, e.x, e.z, t)) { if (e.eilt) schritt(sim, w, e.x, e.z, t); return true; } }
   w.tempo = 0;
   if (d > 1) w.r = Math.atan2(dz, dx);
   return true;
@@ -209,8 +231,12 @@ function zeigeReaktion(sim, w) {
 // ---------- Andacht: Das Volk kommt regelmäßig zusammen und betet Gott an ----------
 const ANDACHT = 110;      // 11 Sekunden bei 1×. Gebetet wird so lang wie immer: Längere Andachten nähmen den Fleißigen zu viel Arbeitszeit (test/einzelwesen, test/beziehungen) und verschöben die ganze Welt
 export const NACHKLANG = 40;      // 4 Sekunden danach klingen Schlusszeile, Schlussakkord und Ausklang nur für die Ohren aus: v.nachklang zählt herunter, die Welt rechnet damit nicht. Anruf, zwei Verspaare, Schluss und Melodie brauchen zusammen 15 Sekunden
+// Zu Fuß dauert der Weg zum Altar oft länger als früher die ganze Andacht. Deshalb weiß jeder vorher, wann sie beginnt: v.ruf ist der Takt des Anfangs, 0, wenn in den nächsten RUFZEIT Takten keine ansteht
+// Wie früher kommen die Letzten HINEIN Takte nach dem Anfang an, die Gaben in der Hand; wer aufgehalten wird, spätestens nach ZU_SPAET. Wer es im Eilschritt bis dahin nicht schafft, wohnt am anderen Ende des Landes: Er bleibt bei seiner Arbeit
+const RUFZEIT = 40, HINEIN = 45, ZU_SPAET = 70;
+function naechsterRuf(sim, v) { let n = Math.max(10, Math.ceil((v.naechsteAndacht - sim.takt) / 10) * 10); if (!v.anlass) while (n <= RUFZEIT && !andachtszeit(sim, v, n)) n += 10; return n <= RUFZEIT ? sim.takt + n : 0; }
 function andacht(sim, v) {
-  if (!kann(v, 'Feuer')) return;
+  const gerufen = v.ruf > 0; v.ruf = 0; if (!kann(v, 'Feuer')) return;
   if (v.gabe && sim.takt > v.gabe.bis) v.gabe = null;
   if (v.nachklang > 0) v.nachklang -= 10;
   if (v.andacht > 0) {
@@ -220,8 +246,9 @@ function andacht(sim, v) {
   }
   v.naechsteAndacht ??= sim.takt + 50;
   if (v.anlass === 'dank' && (v.mager || 0) > 0.3) return;      // Wer hungert, dankt erst, wenn die Not vorbei ist. Bis dahin wird gesammelt
-  if (sim.takt < v.naechsteAndacht || !v.anlass && !v.verlangt && !andachtszeit(sim, v) || sim.welt.meer > 1.9 || sim.gefahr(v.x, v.z).staerke > 0.1) return;
-  v.andacht = ANDACHT; v.andachtNr = (v.andachtNr || 0) + 1; stelleAltaere(v);
+  if (sim.takt + RUFZEIT < v.naechsteAndacht || sim.welt.meer > 1.9) return;
+  const jetzt = sim.takt >= v.naechsteAndacht && (v.anlass || v.verlangt || andachtszeit(sim, v)), bald = jetzt ? 0 : naechsterRuf(sim, v); if (!jetzt && !bald || sim.gefahr(v.x, v.z).staerke > 0.1) return; if (!jetzt) { v.ruf = bald; stelleAltaere(v); return; }
+  v.eilt = !gerufen; v.andacht = ANDACHT; v.andachtNr = (v.andachtNr || 0) + 1; stelleAltaere(v);
   // Je stärker der Glaube, desto öfter
   v.naechsteAndacht = sim.takt + ANDACHT + 380 + Math.round((1 - v.glaube) * 420);
   bringeOpfer(sim, v, v.verlangt ? 0.45 : 0); v.verlangt = false;
@@ -231,13 +258,19 @@ function andacht(sim, v) {
   v.andachtArt = v.anlass || 'lob'; v.anlass = null;
   sim.signal('andacht', v.altar.x, v.altar.z); sim.ereignisNahe(v.altar.x, v.altar.z, 14, { art: 'musik', stark: 0.45, gut: 1 });      // der Chor ist zu hören
 }
+let feierabend = null;      // wer in diesem Takt die Arbeit niederlegt
 function betetAn(sim, w, v) {
-  if (w.andachtNr !== v.andachtNr) { w.andachtNr = v.andachtNr; w.kommt = !w.krank && sim.z.chance(klemme(0.4 + w.glaube * 0.9 + (w.ich[I.TREUE] - 50) * 0.008)); }
+  let neu = false; const laeuft = v.andacht > 0, nr = (v.andachtNr || 0) + (laeuft ? 0 : 1); if (w.andachtNr !== nr) { w.andachtNr = nr; w.kommt = !w.krank && sim.z.chance(klemme(0.4 + w.glaube * 0.9 + (w.ich[I.TREUE] - 50) * 0.008)); neu = true; }
   if (!w.kommt) return false;
   // Jeder hat seinen festen Platz in den Reihen rund um den Altar
   const altar = altarFuer(v, w), a = (w.id * 2.39996) % 6.2832, r = altar.r + (w.id % 4) * 0.85, x = altar.x + Math.cos(a) * r, z = altar.z + Math.sin(a) * r;
-  w.zx = x; w.zz = z; w.tat = -1;
-  w.betet = schreite(sim, w); if (!w.betet && (sim.takt + w.id) % 4 && (x - w.x) ** 2 + (z - w.z) ** 2 > 36) schreite(sim, w);      // Wer weit draußen ist, beeilt sich, sonst ist der Chor vorbei
+  // Losgegangen wird so spät wie möglich, mit etwas Zeit für Umwege. Bis dahin tut jeder weiter, was er tut. Wer zu früh da ist, wartet. Beginnt die Andacht ohne Ankündigung (Gott verlangt sie), wird gerannt
+  const d = Math.hypot(x - w.x, z - w.z), bis = laeuft ? v.andacht - ANDACHT : v.ruf - sim.takt; if (neu) { w.kommt = d < (bis + ZU_SPAET) * (laeuft ? renntempo(w) : eiltempo(w)) * 0.9 && !(v.hungersnot && d > (bis + HINEIN) * gehtempo(w)); if (!w.kommt) return false; }
+  if (!laeuft && d * 1.25 < (bis + HINEIN - 10) * gehtempo(w)) return false;
+  if (w.tat >= 0 && w.tat !== 5 && !w.posse && w.band[B.SPRICHT] <= sim.takt) { feierabend = w; return false; }      // erst zu Ende bringen, was angefangen ist (siehe geschafft)
+  w.zx = x; w.zz = z; w.tat = -1; w.pfad = undefined;
+  const da = schritt(sim, w, x, z, klemme(d * 1.1 / Math.max(1, bis + HINEIN), gehtempo(w), v.eilt ? renntempo(w) : eiltempo(w))); w.betet = laeuft && da;
+  if (da && !laeuft) { w.tempo = 0; w.r = Math.atan2(altar.z - w.z, altar.x - w.x); }
   if (w.betet) { w.r = Math.atan2(altar.z - w.z, altar.x - w.x); w.tempo = 0; w.glaube = klemme(w.glaube + 0.0007); w.angst *= 0.98; w.koennen[3] = klemme(w.koennen[3] + 0.0004); }
   return true;
 }
@@ -245,7 +278,7 @@ function betetAn(sim, w, v) {
 // Gefahr schlägt jeden Plan: weglaufen, und zwar von ihr weg
 // Auf der Flucht wird nicht geplant: geradeaus, und wo eine Wand im Weg steht, an ihr entlang (vorbei in wege.js)
 function renne(sim, w) {
-  const t = (0.2 + w.gene[G.MUSKEL] * 0.1) * (w.krank ? 0.5 : 1), x = w.x + Math.cos(w.r) * t, z = w.z + Math.sin(w.r) * t, W = sim.welt;
+  const t = renntempo(w), x = w.x + Math.cos(w.r) * t, z = w.z + Math.sin(w.r) * t, W = sim.welt;
   if (!vorbei(sim, w, x, z)) { w.tempo = 0; return; } const h = W.h(WEG.x, WEG.z) - W.meer; if (h < -0.35 || h > 15 || !W.drin(WEG.x, WEG.z)) return schreite(sim, w);      // ins Wasser nicht, dann doch mit Plan
   w.x = WEG.x; w.z = WEG.z; w.tempo = t;
 }
@@ -296,9 +329,9 @@ export function lebeMensch(sim, w) {
   if (w.re && sim.takt >= w.re.ab) w.posse = null;      // Gott weckt auch Schläfer
   if (w.re && zeigeReaktion(sim, w)) { wecke(w); return; }
   if (rette(sim, w)) { wecke(w); return; }
-  const ruht = schlaeft(w); if ((!ruht || w.schau || sim.auge?.wer === w.id) && imBlick(sim, w, v)) { wecke(w); return; }
+  feierabend = null; const ruht = schlaeft(w); if ((!ruht || w.schau || sim.auge?.wer === w.id) && imBlick(sim, w, v)) { wecke(w); return; }
   const mensch = w.linie !== 1;      // Maschinenkörper beten, schlafen und stolpern nicht
-  if (mensch && v.andacht > 0 && !ruht && betetAn(sim, w, v)) { wecke(w); return; }
+  if (mensch && (v.andacht > 0 || v.ruf > 0) && !ruht && betetAn(sim, w, v)) { wecke(w); return; }
   w.betet = false;
   if (!ruht && imGespraech(sim, w)) return;
   if (w.posse) { w.tempo = 0; if (--w.posse.rest <= 0) w.posse = null; return; }
@@ -308,17 +341,19 @@ export function lebeMensch(sim, w) {
   const da = gehe(sim, w, v);
   if (w.tat === 5) kaempfe(sim, w, v);
   if (w.tot) return;
-  if (da) w.rest--; else w.rest -= w.band && w.band[B.SEITE] ? UMWEG : 0.28;      // Wer um Häuser und Felsen herum muss, dem zählt der Umweg mit: Die Wege sind länger, seit Häuser so groß sind, wie man sie sieht
+  if (da) w.rest--; else w.rest -= w.band && w.band[B.SEITE] ? UMWEG : WEGZEIT;      // Wer um Häuser und Felsen herum muss, dem zählt der Umweg mit: Die Wege sind länger, seit Häuser so groß sind, wie man sie sieht
   // Ruft der Tagesplan, ist Feierabend, und es zählt, was bis dahin geschafft ist
-  if (w.rest > 0 && !((sim.takt + w.id) % 8 === 0 && unterbrich(sim, w, v))) return;
+  if (w.rest > 0 && feierabend !== w && !((sim.takt + w.id) % 8 === 0 && unterbrich(sim, w, v))) return;
   const teil = geschafft(w); if (teil < 0.12) { w.tat = -1; w.beute = false; return; }
 
   // --- Tat vollbracht: Wirkung, Belohnung, Lernen ---
   const n = beduerfnisse(sim, v), hirn = w.gene[G.HIRN], st = v.stufe || 0, kann_ = w.koennen[w.tat], gut = (0.62 + kann_ * 1.05) * geschick(w, w.tat) * arbeitsFaktor(sim, w) * WERKTAG * teil;
   let lohn = 0;
   if (w.tat === 0) {
-    // Wer davon lebt, steht an Feld, Weide oder Ufer, und holt die Ernte rundum: Sonst wäre die eine Stelle nach zwei Tagen leer
-    const Wt = sim.welt; let zelle = Wt.zelle(w.x, w.z); if (beruf(w, v)?.[1] === 0) { const o = heimat(v, w); for (let i = 0; i < 8; i++) { const q = r.bereich(0, 6.283), d = r.bereich(2, i < 6 ? 15 : 24), x = o.x + Math.cos(q) * d, z = o.z + Math.sin(q) * d, h = Wt.h(x, z) - Wt.meer; if (h < -0.3 || h > 13) continue; const k = Wt.zelle(x, z); if (Wt.nahrung[k] > Wt.nahrung[zelle]) zelle = k; } }
+    // Geerntet wird rundum: Sonst wäre die eine Stelle nach zwei Tagen leer. Wer davon lebt, steht an Feld, Weide oder Ufer. Die anderen gingen früher selbst
+    // bis zu den reichen Stellen weit draußen; im Gehen bleiben sie in der Nähe und bringen mit, was die Gegend hergibt
+    const Wt = sim.welt; let zelle = Wt.zelle(w.x, w.z);
+    { const o = heimat(v, w); for (let i = 0; i < 8; i++) { const q = r.bereich(0, 6.283), d = r.bereich(2, i < 6 ? 15 : 24), x = o.x + Math.cos(q) * d, z = o.z + Math.sin(q) * d, h = Wt.h(x, z) - Wt.meer; if (h < -0.3 || h > 13) continue; const k = Wt.zelle(x, z); if (Wt.nahrung[k] > Wt.nahrung[zelle]) zelle = k; } }
     const m = Math.min(Wt.nahrung[zelle] * 0.8, 1.1);
     Wt.nahrung[zelle] -= m * Math.min(1, teil);
     const amWasser = Wt.h(w.x, w.z) - Wt.meer < 0.75 || fischt(w, v);

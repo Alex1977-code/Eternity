@@ -120,18 +120,23 @@ function* netzSchritte(roh, zelle, vier) {
 }
 
 // grob > 1: weniger Punkte für die Ferne. Dünne Glieder werden dabei etwas dicker, sonst verschwänden sie im Raster
-const grobe = (l, grob, dick = 0.042) => (grob > 1 ? l.filter((t) => t.k > 0.008 || t.r > 0.03).map((t) => ({ ...t, r: Math.max(t.r, dick), r2: Math.max(t.r2 ?? t.r, dick * 0.85) })) : l);
+const grobe = (l, grob, dick = 0.042) => (grob > 1 ? l.filter((t) => !t.nurNah && (t.k > 0.008 || t.r > 0.03)).map((t) => ({ ...t, r: Math.max(t.r, dick), r2: Math.max(t.r2 ?? t.r, dick * 0.85) })) : l);
+
+// Leib eines Vierbeiners: nah bekommen Unterschenkel, Gelenke und Hufe ein eigenes, feineres Netz, damit Knie, Sprunggelenk, Fessel und Huf zu sehen sind. Fern bleibt alles wie es war
+function leib(l, grob, zelle, dick) { if (grob > 1) return [netzAus(grobe(l, grob, dick), zelle * grob)]; return [netzAus(l.filter((t) => !t.unten && !t.nurFern), zelle), netzAus(l.filter((t) => t.unten), 0.021)]; }
+// Augen als eigene kleine Kugeln, dunkel und glänzend (aArt.y = 1 heißt Auge, siehe MUSTER.fell in wesen.js)
+function augen(l, f = '#120c08') { return l.map(([x, y, z, r]) => { const g = faerbe(new THREE.SphereGeometry(r, 10, 8).scale(0.8, 1, 1).translate(x, y, z), f), a = g.attributes.aArt; for (let i = 0; i < a.count; i++) a.setY(i, 1); return g; }); }
 
 export function saeuger(grob = 1) {
   const fell = { f: '#ffffff', ton: 1 }, hell = { f: '#e9dcc8', ton: 0.5 }, dunkel = { f: '#2a201a' };
   const geweih = grob > 1 ? [] : [netzAus([
     ...[1, -1].flatMap((x) => [
-      { a: [x * 0.07, 1.33, 0.66], b: [x * 0.15, 1.42, 0.62], r: 0.03, r2: 0.013, s: [1, 1, 0.5], k: 0.02, ...fell },
+      { a: [x * 0.07, 1.33, 0.66], b: [x * 0.17, 1.44, 0.61], r: 0.036, r2: 0.014, s: [1, 1, 0.45], k: 0.02, ...fell },
       { a: [x * 0.035, 1.34, 0.69], b: [x * 0.075, 1.5, 0.63], r: 0.018, r2: 0.013, k: 0.015, f: '#4b3a2b' }, { a: [x * 0.075, 1.5, 0.63], b: [x * 0.06, 1.6, 0.53], r: 0.013, r2: 0.006, k: 0.01, f: '#4b3a2b' },
     ]),
     ...[1, -1].map((x) => ({ a: [x * 0.07, 1.46, 0.645], b: [x * 0.11, 1.55, 0.7], r: 0.012, r2: 0.005, k: 0.012, f: '#4b3a2b' })),
   ], 0.0115)];
-  return rumpf(verbinde([...geweih, netzAus(grobe([
+  return rumpf(verbinde([...geweih, ...(grob > 1 ? [] : augen([[0.061, 1.293, 0.772, 0.0165], [-0.061, 1.293, 0.772, 0.0165]])), ...leib([
     { a: [0, 0.82, -0.38], b: [0, 0.8, 0.02], r: 0.185, r2: 0.175, s: [0.86, 1, 1], k: 0.1, ...fell },
     { a: [0, 0.8, 0.02], b: [0, 0.86, 0.36], r: 0.18, r2: 0.185, s: [0.82, 1.06, 1], k: 0.1, ...fell },
     { a: [0, 0.68, -0.2], b: [0, 0.68, 0.22], r: 0.105, s: [0.9, 1, 1], k: 0.08, ...hell },
@@ -140,8 +145,9 @@ export function saeuger(grob = 1) {
     { a: [0, 1.19, 0.92], b: [0, 1.18, 0.95], r: 0.037, k: 0.02, ...dunkel },
     { a: [0.064, 1.295, 0.77], r: 0.014, k: 0.006, f: '#080605', scharf: 1 }, { a: [-0.064, 1.295, 0.77], r: 0.014, k: 0.006, f: '#080605', scharf: 1 },
     { a: [0, 0.95, -0.53], b: [0, 0.8, -0.64], r: 0.04, r2: 0.03, k: 0.04, ...hell },
+    { a: [0, 1.2, 0.74], b: [0, 1.165, 0.88], r: 0.05, r2: 0.034, s: [0.8, 1, 1], k: 0.03, nurNah: 1, ...fell }, { a: [0, 1.1, 0.5], b: [0, 0.92, 0.42], r: 0.07, r2: 0.09, s: [0.7, 1, 1], k: 0.06, nurNah: 1, ...fell },      // Unterkiefer, Kehle und Brust
     ...laeufe(1, 0, fell, dunkel),
-  ], grob), 0.03 * grob)]), 'saeuger');
+  ], grob, 0.03)]), 'saeuger');
 }
 // Vier Beine: hinten Knie und Sprunggelenk, vorn Ellbogen und Handwurzel. d = Dicke, w = wie viel weiter die Füße auseinanderstehen
 function laeufe(d, w, fell, huf) {
@@ -149,9 +155,12 @@ function laeufe(d, w, fell, huf) {
     const b = (glied) => ({ bein: ['saeuger', v > 0 ? 'vorn' : 'hinten', ph, glied] }), [K, A, B] = v > 0 ? [[0.6, 0.3], [0.36, 0.37], [0.06, 0.375]] : [[0.575, -0.26], [0.37, -0.49], [0.06, -0.415]], z = v > 0 ? 0.37 : -0.37, q = x * (0.09 + w);
     return [
       { a: [x * (0.095 + w * 0.7), 0.78, z], b: [x * (0.094 + w), ...K], r: (v > 0 ? 0.088 : 0.118) * d, r2: (v > 0 ? 0.056 : 0.074) * d, s: [0.74, 1, 1], k: 0.06, ...b(1), ...fell },
-      { a: [x * (0.094 + w), ...K], b: [q, ...A], r: (v > 0 ? 0.05 : 0.062) * d, r2: 0.033 * d, s: [0.85, 1, 1], k: 0.035, ...b(2), ...fell },
-      { a: [q, ...A], b: [q, ...B], r: 0.033 * d, r2: 0.023 * d, k: 0.02, ...b(3), ...fell },
-      { a: [q, 0.055, B[1] + 0.005], b: [q, 0.025, B[1] + 0.025], r: 0.028 * d, r2: 0.032 * d, k: 0.01, ...b(3), ...huf },
+      { a: [x * (0.094 + w), ...K], b: [q, ...A], r: (v > 0 ? 0.05 : 0.062) * d, r2: 0.033 * d, s: [0.85, 1, 1], k: 0.035, unten: 1, ...b(2), ...fell },
+      { a: [q, ...A], b: [q, ...B], r: 0.031 * d, r2: 0.021 * d, k: 0.02, unten: 1, ...b(3), ...fell },
+      { a: [q, 0.055, B[1] + 0.005], b: [q, 0.025, B[1] + 0.025], r: 0.028 * d, r2: 0.032 * d, k: 0.01, unten: 1, ...b(3), ...huf },
+      { a: [q, A[0] + 0.005, A[1] - (v > 0 ? 0.004 : 0.018)], r: (v > 0 ? 0.034 : 0.036) * d, s: [0.85, 1.15, 1], k: 0.02, unten: 1, nurNah: 1, ...b(v > 0 ? 3 : 2), ...fell },      // Handwurzel vorn, Sprunggelenk mit Fersenhöcker hinten
+      { a: [q, 0.085, B[1] - 0.004], b: [q, 0.06, B[1] + 0.008], r: 0.028 * d, r2: 0.024 * d, k: 0.015, unten: 1, nurNah: 1, ...b(3), ...fell },      // Fessel
+      ...(v > 0 ? [] : [{ a: [x * (0.094 + w), K[0] - 0.02, K[1] - 0.025], b: [q, A[0] + 0.07, A[1] - 0.02], r: 0.05 * d, r2: 0.026 * d, s: [0.8, 1, 1], k: 0.03, unten: 1, nurNah: 1, ...b(2), ...fell }]),      // Wadenmuskel und Sehne
     ];
   });
 }
@@ -160,19 +169,20 @@ export function rind(grob = 1) {
   const fell = { f: '#ffffff', ton: 1 }, huf = { f: '#241b15' }, rosa = { f: '#c98f7c', ton: 0.15 }, horn = { f: '#d8cba8' };
   const fein = grob > 1 ? [] : [netzAus([1, -1].flatMap((x) => [{ a: [x * 0.07, 1.14, 0.72], b: [x * 0.17, 1.17, 0.73], r: 0.02, r2: 0.016, k: 0.015, ...horn }, { a: [x * 0.17, 1.17, 0.73], b: [x * 0.2, 1.27, 0.77], r: 0.016, r2: 0.006, k: 0.012, ...horn }, { a: [x * 0.08, 1.08, 0.7], b: [x * 0.2, 1.05, 0.67], r: 0.032, r2: 0.018, s: [1, 0.8, 0.45], k: 0.02, ...fell }]), 0.0125),
     netzAus([{ a: [0, 0.93, -0.6], b: [0, 0.55, -0.69], r: 0.02, r2: 0.013, k: 0.02, ...fell }, { a: [0, 0.54, -0.69], b: [0, 0.43, -0.69], r: 0.026, r2: 0.01, k: 0.015, f: '#2a2018' }, ...[[0.03, 0.02], [-0.03, 0.02], [0.03, -0.04], [-0.03, -0.04]].map(([x, z]) => ({ a: [x, 0.52, -0.24 + z], b: [x, 0.47, -0.24 + z], r: 0.011, k: 0.01, ...rosa }))], 0.0125)];
-  return rumpf(verbinde([...fein, netzAus(grobe([
+  return rumpf(verbinde([...fein, ...(grob > 1 ? [] : augen([[0.079, 1.075, 0.79, 0.017], [-0.079, 1.075, 0.79, 0.017]])), ...leib([
     { a: [0, 0.82, -0.42], b: [0, 0.79, 0.02], r: 0.215, r2: 0.24, s: [0.92, 1, 1], k: 0.1, ...fell }, { a: [0, 0.79, 0.02], b: [0, 0.83, 0.36], r: 0.24, r2: 0.205, s: [0.92, 1.02, 1], k: 0.1, ...fell }, { a: [0, 0.97, -0.5], b: [0, 0.99, 0.3], r: 0.06, k: 0.1, ...fell }, { a: [0, 0.58, -0.2], r: 0.075, s: [1, 0.85, 1.1], k: 0.04, ...rosa },
     { a: [0, 0.92, 0.42], b: [0, 1.04, 0.66], r: 0.15, r2: 0.11, s: [0.72, 1.12, 1], k: 0.08, ...fell }, { a: [0, 0.74, 0.44], b: [0, 0.88, 0.66], r: 0.07, r2: 0.04, s: [0.5, 1, 1], k: 0.06, ...fell }, { a: [0, 1.06, 0.72], b: [0, 0.97, 0.94], r: 0.098, r2: 0.068, s: [0.92, 1, 1], k: 0.05, ...fell }, { a: [0, 0.96, 0.95], b: [0, 0.94, 0.98], r: 0.06, s: [1.1, 0.85, 0.8], k: 0.02, ...rosa },
     ...[1, -1].map((x) => ({ a: [x * 0.082, 1.075, 0.79], r: 0.015, k: 0.006, f: '#080605', scharf: 1 })), ...laeufe(1.12, 0.035, fell, huf),
-  ], grob, 0.046), 0.03 * grob)]), 'saeuger');
+    { a: [0, 0.97, 0.78], b: [0, 0.92, 0.9], r: 0.06, r2: 0.05, s: [0.85, 1, 1], k: 0.03, nurNah: 1, ...fell }, { a: [0, 0.84, 0.5], b: [0, 0.62, 0.42], r: 0.05, r2: 0.02, s: [0.35, 1, 1], k: 0.04, nurNah: 1, ...fell },      // Unterkiefer, Wamme
+  ], grob, 0.03, 0.046)]), 'saeuger');
 }
 // Schaf: dickes Vlies über dunklen Beinen und dunklem Gesicht
 export function schaf(grob = 1) {
   const vlies = { f: '#ffffff', ton: 1 }, dunkel = { f: '#2b2320', ton: 0.04 }, buckel = grob > 1 ? [] : Array.from({ length: 64 }, (_, i) => { const u = (i + 0.5) / 64, y = 1 - 2 * u, q = Math.sqrt(1 - y * y), a = i * 2.39996; return { a: [Math.cos(a) * q * 0.225, 0.86 + y * 0.225, -0.02 + Math.sin(a) * q * 0.47], r: 0.062, k: 0.025, ...vlies }; });
-  return rumpf(verbinde([netzAus(grobe([
+  return rumpf(verbinde([...(grob > 1 ? [] : augen([[0.056, 1.126, 0.672, 0.0135], [-0.056, 1.126, 0.672, 0.0135]], '#2a1d0c')), ...leib([
     { a: [0, 0.85, -0.3], b: [0, 0.86, 0.26], r: 0.225, s: [0.95, 1, 1], k: 0.06, ...vlies }, ...buckel, { a: [0, 0.98, 0.38], b: [0, 1.1, 0.52], r: 0.125, r2: 0.1, s: [0.9, 1, 1], k: 0.06, ...vlies }, { a: [0, 1.17, 0.5], r: 0.07, s: [1, 0.8, 1], k: 0.03, ...vlies },
-    { a: [0, 1.12, 0.6], b: [0, 1.03, 0.79], r: 0.075, r2: 0.045, s: [0.85, 1, 1], k: 0.03, ...dunkel }, ...[1, -1].flatMap((x) => [{ a: [x * 0.06, 1.14, 0.58], b: [x * 0.16, 1.1, 0.56], r: 0.026, r2: 0.014, s: [1, 0.7, 0.6], k: 0.02, ...dunkel }, { a: [x * 0.058, 1.125, 0.67], r: 0.012, k: 0.004, f: '#b8a468', scharf: 1 }]), { a: [0, 0.9, -0.52], b: [0, 0.78, -0.6], r: 0.05, r2: 0.035, k: 0.03, ...vlies }, ...laeufe(0.85, 0.01, dunkel, dunkel),
-  ], grob, 0.04), 0.0265 * grob)]), 'saeuger');
+    { a: [0, 1.12, 0.6], b: [0, 1.03, 0.79], r: 0.075, r2: 0.045, s: [0.85, 1, 1], k: 0.03, ...dunkel }, ...[1, -1].flatMap((x) => [{ a: [x * 0.06, 1.14, 0.58], b: [x * 0.16, 1.1, 0.56], r: 0.026, r2: 0.014, s: [1, 0.7, 0.6], k: 0.02, nurFern: 1, ...dunkel }, { a: [x * 0.06, 1.14, 0.58], b: [x * 0.19, 1.09, 0.555], r: 0.03, r2: 0.016, s: [1, 0.65, 0.55], k: 0.02, nurNah: 1, ...dunkel }, { a: [x * 0.058, 1.125, 0.67], r: 0.012, k: 0.004, f: '#b8a468', scharf: 1 }]), { a: [0, 0.9, -0.52], b: [0, 0.78, -0.6], r: 0.05, r2: 0.035, k: 0.03, ...vlies }, ...laeufe(0.85, 0.01, dunkel, dunkel),
+  ], grob, 0.0265, 0.04)]), 'saeuger');
 }
 
 // g1[2] = 9 bedeutet: Körper schlängelt sich (Fisch, Amphibie)

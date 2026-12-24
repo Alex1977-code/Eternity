@@ -2,13 +2,15 @@
 // Jedes Stück ist ein eigenes kleines Instanz-Netz und hängt an denselben Knochen wie die Figur (gleiche Instanzwerte).
 import * as THREE from 'three';
 import { netzAus, verbinde } from './koerper.js';
+import { bartschale } from './kopf.js';
 import { eigen, kugel, stab, quader, drehform, rock, rumpfKennung, nur, weich, fest, TOP, AKZ, HAUT, TAU, DING } from './menschen.js';
 
 const { sin, cos, PI } = Math, DUNKEL = fest('#1c1714');
 // ---------- Frisuren und Bärte ----------
-// Die Haarfarbe liegt im Ton des Oberteils, bei Hüten ist das die Hutfarbe und der Akzent das Band
-const KAPPE = [{ a: [0, 1.722, -0.014], r: 0.1035, s: [0.89, 1.04, 1.04], k: 0.02, ...TOP }, { a: [0, 1.665, -0.052], r: 0.08, s: [1, 1, 0.9], k: 0.03, ...TOP }], haar = (l, z = 0.0165) => rumpfKennung(netzAus(l, z, true)), zusammen = (...l) => rumpfKennung(verbinde(l.flat()));
+// Die Haarfarbe liegt im Ton des Oberteils, bei Hüten ist das die Hutfarbe und der Akzent das Band. Die Kappe reicht über die Ohren
+const KAPPE = [{ a: [0, 1.722, -0.014], r: 0.1035, s: [0.89, 1.04, 1.04], k: 0.02, ...TOP }, { a: [0, 1.665, -0.052], r: 0.08, s: [1, 1, 0.9], k: 0.03, ...TOP }, ...[1, -1].map((x) => ({ a: [x * 0.079, 1.683, -0.018], r: 0.0235, s: [0.52, 1.3, 1], k: 0.02, ...TOP }))], haar = (l, z = 0.0165) => rumpfKennung(netzAus(l, z, true)), zusammen = (...l) => rumpfKennung(verbinde(l.flat()));
 const locke = (n, r, weit, hoch = 0) => Array.from({ length: n }, (_, i) => { const y = 1 - (i + 0.5) / n * 1.25, q = Math.sqrt(1 - y * y), a = i * 2.4; return { a: [cos(a) * q * weit * 0.93, 1.71 + y * weit + hoch, sin(a) * q * weit - 0.02], r, k: 0.012, ...TOP }; }).filter((t) => !(t.a[2] > 0.045 && t.a[1] < 1.745));
+const bart = (stark, voll) => { const g = eigen(bartschale(stark), TOP), d = g.attributes.dichte.array, a = g.attributes.aArt; for (let i = 0; i < d.length; i++) { const w = voll(d[i]); a.setX(i, w); a.setZ(i, 1 - w); } g.deleteAttribute('dichte'); return g; };
 export const HAAR = {
   kurz: () => haar([...KAPPE, { a: [-0.04, 1.775, 0.06], b: [0.05, 1.782, 0.052], r: 0.026, k: 0.025, ...TOP }]),
   wirr: () => haar([...KAPPE, // Büschel liegen in Wirbeln am Kopf, statt wie Zacken einer Krone abzustehen
@@ -20,23 +22,24 @@ export const HAAR = {
   kranz: () => haar([{ a: [0, 1.675, -0.052], r: 0.077, s: [1.06, 0.62, 0.9], k: 0.02, ...TOP }, ...[1, -1].map((x) => ({ a: [x * 0.078, 1.69, -0.01], b: [x * 0.06, 1.685, -0.07], r: 0.023, k: 0.02, ...TOP }))]),
   kamm: () => haar(Array.from({ length: 8 }, (_, i) => { const a = -0.75 + i * 0.3; return { a: [0, 1.7 + cos(a) * 0.1, -sin(a) * 0.1], b: [0, 1.7 + cos(a) * 0.158, -sin(a) * 0.158], r: 0.019, r2: 0.01, k: 0.014, ...TOP }; })),
   zoepfe: () => zusammen(haar([...KAPPE, ...[1, -1].flatMap((x) => Array.from({ length: 4 }, (_, i) => ({ a: [x * (0.096 + i * 0.006), 1.66 - i * 0.05, 0], r: 0.026 - i * 0.003, k: 0.014, ...TOP })))], 0.0145), ...[1, -1].map((x) => kugel([x * 0.116, 1.485, 0], 0.016, AKZ))),
-  vollbart: () => haar([{ a: [0, 1.588, 0.088], r: 0.034, s: [1.15, 1, 0.8], k: 0.03, ...TOP }, { a: [0, 1.57, 0.085], b: [0, 1.49, 0.088], r: 0.036, r2: 0.014, s: [1.1, 1, 0.75], k: 0.03, ...TOP }, ...[1, -1].flatMap((x) => [{ a: [x * 0.03, 1.588, 0.078], b: [x * 0.072, 1.645, 0.026], r: 0.0245, r2: 0.016, k: 0.02, ...TOP }, { a: [x * 0.004, 1.6345, 0.121], b: [x * 0.032, 1.622, 0.106], r: 0.008, r2: 0.0055, k: 0.008, ...TOP }])], 0.0125),
-  stoppel: () => haar([{ a: [0, 1.583, 0.09], r: 0.0245, s: [1.1, 0.9, 0.8], k: 0.02, ...TOP }, ...[1, -1].map((x) => ({ a: [x * 0.025, 1.588, 0.083], b: [x * 0.07, 1.637, 0.027], r: 0.0165, r2: 0.013, k: 0.016, ...TOP }))], 0.0125),
-  schnurr: () => haar([1, -1].map((x) => ({ a: [x * 0.004, 1.6355, 0.122], b: [x * 0.042, 1.631, 0.101], r: 0.0095, r2: 0.0045, k: 0.008, ...TOP })), 0.0085),
+  // Bärte liegen als Schale auf dem Gesicht (kopf.js) und laufen am Rand in die Haut aus; der Vollbart hängt dazu vom Kinn herab, Stoppeln lassen die Haut durchscheinen
+  vollbart: () => zusammen(haar([{ a: [0, 1.581, 0.086], r: 0.033, s: [1.15, 1, 0.8], k: 0.03, ...TOP }, { a: [0, 1.57, 0.085], b: [0, 1.49, 0.088], r: 0.036, r2: 0.014, s: [1.1, 1, 0.75], k: 0.03, ...TOP }], 0.0125), bart(0.0095, (d) => 0.98 * weich(0.2, 0.7, d))),
+  stoppel: () => zusammen(bart(0.0016, (d) => 0.66 * weich(0.2, 1, d))),
+  schnurr: () => haar([1, -1].map((x) => ({ a: [x * 0.004, 1.634, 0.109], b: [x * 0.037, 1.624, 0.092], r: 0.0085, r2: 0.0042, k: 0.008, ...TOP })), 0.0085),
 };
 
 // ---------- Hüte und Umhang ----------
 const krempe = (r, y, hoch, z, n = 22) => drehform([[0, y + hoch, 1, -0.01], [0.07, y + hoch, 1.1, -0.01], [0.092, y + hoch * 0.82, 1.1, -0.01], [0.099, y, 1.1, -0.01], [r, y - 0.018, 1.02, -0.01], [r * 0.99, y - 0.026, 1.02, -0.01], [0.095, y - 0.012, 1.1, -0.01]], n, z), band = (y, z) => drehform([[0.099, y + 0.03, 1.1, -0.01], [0.103, y + 0.026, 1.1, -0.01], [0.103, y + 0.003, 1.1, -0.01]], 20, z), GOLD = fest('#e0ac3c');
 export const HUT = {
   strohhut: () => zusammen(krempe(0.2, 1.755, 0.085, fest('#caa763')), band(1.757, AKZ)), filzhut: () => zusammen(krempe(0.155, 1.76, 0.1, TOP), band(1.762, AKZ)),
-  kopftuch: () => haar([{ a: [0, 1.722, -0.014], r: 0.1085, s: [0.92, 1.05, 1.05], k: 0.02, ...TOP }, { a: [0, 1.66, -0.06], b: [0, 1.5, -0.1], r: 0.084, r2: 0.05, s: [1.15, 1, 0.6], k: 0.03, ...TOP }, ...[1, -1].map((x) => ({ a: [x * 0.083, 1.7, 0.0], b: [x * 0.074, 1.57, 0.02], r: 0.03, r2: 0.03, s: [0.6, 1, 1.3], k: 0.02, ...TOP }))]),
+  kopftuch: () => haar([{ a: [0, 1.735, -0.018], r: 0.1085, s: [0.92, 0.968, 1.023], k: 0.02, ...TOP }, { a: [0, 1.66, -0.06], b: [0, 1.5, -0.1], r: 0.084, r2: 0.05, s: [1.15, 1, 0.6], k: 0.03, ...TOP }, ...[1, -1].map((x) => ({ a: [x * 0.083, 1.7, 0.0], b: [x * 0.074, 1.57, 0.02], r: 0.03, r2: 0.03, s: [0.6, 1, 1.3], k: 0.02, ...TOP }))]),
   muetze: () => zusammen(drehform([[0.1, 1.77, 1.09, -0.01], [0.106, 1.765, 1.09, -0.01], [0.107, 1.735, 1.09, -0.01], [0.101, 1.725, 1.09, -0.01]], 20, AKZ), drehform([[0, 1.852, 1.08, -0.014], [0.045, 1.842, 1.08, -0.013], [0.082, 1.805, 1.08, -0.01], [0.1, 1.755, 1.09, -0.01]], 18, TOP)),
   stirnband: () => zusammen(drehform([[0.092, 1.765, 1.12, -0.008], [0.101, 1.758, 1.1, -0.008], [0.103, 1.737, 1.1, -0.008], [0.094, 1.73, 1.1, -0.008]], 20, AKZ), ...[-0.15, 0.12].map((w, i) => eigen(new THREE.SphereGeometry(1, 6, 5).scale(0.016, 0.085, 0.004).translate(0, 0.08, 0).rotateX(-0.35).rotateZ(w).translate(0.03 * i - 0.01, 1.775, -0.095), i ? fest('#e8e0cf') : AKZ))),
-  helm: () => zusammen(drehform([[0, 1.852, 1.08, -0.012], [0.05, 1.838, 1.08, -0.012], [0.092, 1.795, 1.08, -0.012], [0.108, 1.735, 1.08, -0.012], [0.11, 1.71, 1.08, -0.012], [0.102, 1.705, 1.08, -0.012]], 20, fest('#8e939a')), quader([0, 1.855, -0.02], [0.012, 0.03, 0.16], AKZ), quader([0, 1.69, 0.112], [0.014, 0.06, 0.01], fest('#8e939a'))),
+  helm: () => zusammen(drehform([[0, 1.852, 1.08, -0.012], [0.05, 1.838, 1.08, -0.012], [0.092, 1.795, 1.08, -0.012], [0.108, 1.735, 1.08, -0.012], [0.11, 1.71, 1.08, -0.012], [0.102, 1.705, 1.08, -0.012]], 20, fest('#8e939a')), quader([0, 1.855, -0.02], [0.012, 0.03, 0.16], AKZ), quader([0, 1.697, 0.108], [0.014, 0.05, 0.008], fest('#8e939a'), { rx: -0.3 })),
   schutzhelm: () => zusammen(drehform([[0, 1.85, 1.08, -0.01], [0.05, 1.84, 1.08, -0.01], [0.095, 1.8, 1.08, -0.01], [0.108, 1.752, 1.1, -0.01], [0.128, 1.744, 1.16, 0], [0.126, 1.738, 1.16, 0]], 20, TOP), quader([0, 1.847, -0.01], [0.03, 0.016, 0.17], TOP)),
   schirmmuetze: () => zusammen(drehform([[0, 1.828, 1.08, -0.012], [0.05, 1.82, 1.08, -0.012], [0.09, 1.79, 1.08, -0.012], [0.104, 1.745, 1.08, -0.012], [0.1, 1.738, 1.08, -0.012]], 18, TOP), eigen(new THREE.SphereGeometry(1, 12, 4, 0, PI, 0, PI / 2).scale(0.075, 0.014, 0.09).rotateX(0.12).translate(0, 1.744, 0.085), AKZ)),
   zylinder: () => zusammen(drehform([[0, 1.925, 1.08, -0.01], [0.092, 1.925, 1.08, -0.01], [0.086, 1.85, 1.08, -0.01], [0.093, 1.762, 1.08, -0.01], [0.148, 1.755, 1.04, -0.01], [0.15, 1.748, 1.04, -0.01], [0.09, 1.748, 1.08, -0.01]], 22, TOP), band(1.765, AKZ)),
-  haube: () => zusammen(haar([{ a: [0, 1.722, -0.02], r: 0.111, s: [0.93, 1.05, 1.02], k: 0.02, f: '#e6e0d2' }, { a: [0, 1.68, -0.06], r: 0.088, k: 0.03, f: '#e6e0d2' }], 0.0175), drehform([[0.096, 1.772, 1.14, -0.004], [0.108, 1.768, 1.12, -0.004], [0.106, 1.748, 1.12, -0.004]], 18, AKZ)),
+  haube: () => zusammen(haar([{ a: [0, 1.737, -0.02], r: 0.111, s: [0.93, 0.95, 1.0], k: 0.02, f: '#e6e0d2' }, { a: [0, 1.68, -0.06], r: 0.088, k: 0.03, f: '#e6e0d2' }], 0.0175), drehform([[0.096, 1.772, 1.14, -0.004], [0.108, 1.768, 1.12, -0.004], [0.106, 1.748, 1.12, -0.004]], 18, AKZ)),
   krone: () => zusammen(drehform([[0.101, 1.775, 1.1, -0.01], [0.106, 1.775, 1.1, -0.01], [0.103, 1.74, 1.1, -0.01], [0.098, 1.735, 1.1, -0.01]], 20, GOLD), ...Array.from({ length: 8 }, (_, i) => { const a = i / 8 * TAU; return [eigen(new THREE.ConeGeometry(0.018, 0.05, 4).translate(sin(a) * 0.1035, 1.795, cos(a) * 0.114 - 0.01), GOLD), kugel([sin(a) * 0.1065, 1.757, cos(a) * 0.117 - 0.01], 0.009, AKZ, { d: 0 })]; }).flat()),
   reif: () => zusammen(drehform([[0.096, 1.76, 1.1, -0.008], [0.102, 1.756, 1.1, -0.008], [0.102, 1.742, 1.1, -0.008], [0.096, 1.738, 1.1, -0.008]], 20, GOLD)),
   umhang: () => zusammen(...rock(1.47, 0.34, 0.14, 0.27, AKZ, { n: 24, falten: 0.07, ringe: 8 }).map((g) => {

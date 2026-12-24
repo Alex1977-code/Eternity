@@ -15,6 +15,8 @@ import { alsTier } from '../sim/wille.js';
 import { trocken } from './wille.js';
 import { mitSchein } from './schein.js';
 import { N } from './phaenomene.js';
+import { wuchs } from './aussehen.js';
+import { GESICHT_V, GESICHT_F, LIPPEN } from './kopf.js';
 
 const TAU = Math.PI * 2, { clamp, smoothstep } = THREE.MathUtils, MODELLE = { ...S.MODELLE, ...T.MODELLE }, BILD = { ...S.BILD, ...T.BILD };
 // Wo die Wasserfläche gerade gezeichnet ist, ohne Erdkrümmung: dieselbe Rechnung wie ERDE_V in erde.js, mit Seegang, Tsunami und Strudel. Schwimmer bleiben darunter
@@ -42,6 +44,7 @@ attribute vec3 aArt; attribute vec3 iHaut; attribute vec2 iPose;
 void dreh(inout vec3 p, inout vec3 n, vec2 um, float w){ float c = cos(w), s = sin(w); p.yz -= um; p.yz = vec2(p.y*c - p.z*s, p.y*s + p.z*c) + um; n.yz = vec2(n.y*c - n.z*s, n.y*s + n.z*c); }
 uniform float uUhr;
 #ifdef MENSCH
+${GESICHT_V}
 ${HALTUNGSTEIL}
 #endif
 ${GANGTEIL}
@@ -75,59 +78,81 @@ vec3 zeichne(vec3 c, float takt, float tief, float hoch){ if (vMuster.y < 0.01) 
 
 const MUSTER = {
   // Gewebe, Streifen, Karos, Tupfen: vArt = (Stoff, Oberteil, Haut), vMuster.x = welches Muster
-  // 6 = Haar: Strähnen statt Gewebe. Haut bekommt Wangenrot, Lidfalten, Wimpern, Nasenlöcher, Knöchel; das Auge Iris und Glanzpunkt
+  // 6 = Haar: Strähnen statt Gewebe. Haut bekommt Röte an Knie, Ellbogen, Ohren und Händen, das Gesicht malt GESICHT_F aus kopf.js
   mensch: /* glsl */`float g = n3(vObj * 46.0) * 0.6 + n3(vObj * vec3(150.0, 20.0, 150.0)) * 0.4, stoff = smoothstep(0.02, 0.1, vArt.x), px = fwidth(vObj.y) + fwidth(vObj.x), nahm = smoothstep(0.02, 0.006, px), oberteil = smoothstep(0.5, 0.9, vArt.y / max(vArt.x, 0.001)), haut = smoothstep(0.35, 0.8, vArt.z); falte = 0.0;
     if (vMuster.x > 5.5) { // Haar
-      float straehne = n3(vec3(vObj.x * 120.0, vObj.y * 9.0 + n3(vObj * 14.0) * 2.0, vObj.z * 120.0)), buendel = n3(vec3(vObj.x * 42.0, vObj.y * 5.0, vObj.z * 42.0)); if (oberteil > 0.5) { c *= 0.50 + 0.62 * mix(0.55, straehne, nahm) + 0.34 * buendel; c = mix(c, c * 0.55, smoothstep(1.62, 1.50, vObj.y) * 0.5); falte = straehne * 0.0012 + buendel * 0.006; rauh = 0.46 + 0.2 * straehne; } else rauh = 0.7;
+      float straehne = n3(vec3(vObj.x * 120.0, vObj.y * 9.0 + n3(vObj * 14.0) * 2.0, vObj.z * 120.0)), buendel = n3(vec3(vObj.x * 42.0, vObj.y * 5.0, vObj.z * 42.0)); if (oberteil > 0.5) { float hh = vArt.y / max(vArt.y + vArt.z, 0.001); if (hh < 0.12) discard; if (vArt.z > 0.0) { float axb = abs(vObj.x); vec2 lr = lippen(axb); if (vObj.z > 0.07 && min(lr.x + 0.002 - vObj.y, vObj.y - lr.y + 0.003) - max(axb - 0.0262, 0.0) * 1.3 > 0.0) discard; }      // Bart: Lippen frei
+        if (vArt.z > 0.0) c *= 1.0 - 0.24 * smoothstep(1.578, 1.556, vObj.y) * smoothstep(1.47, 1.545, vObj.y) * smoothstep(0.065, 0.03, abs(vObj.x)); c *= mix(1.0, 0.50 + 0.62 * mix(0.55, straehne, nahm) + 0.34 * buendel, hh); c = mix(c, c * 0.55, smoothstep(1.62, 1.50, vObj.y) * 0.5 * hh); falte = (straehne * 0.0012 + buendel * 0.006) * hh; rauh = mix(0.6, 0.46 + 0.2 * straehne, hh); } else rauh = 0.7;      // hh: Ein Bart läuft am Rand in die Haut aus und endet dort
     } else {
     if (vMuster.x > 0.5 && oberteil > 0.0) { float d = 0.0; vec2 q = vec2(atan(vObj.x, vObj.z + 0.001) * 0.14, vObj.y); if (vMuster.x < 1.5) d = smoothstep(0.42, 0.5, abs(fract(q.y * 15.0) - 0.5) * 2.0 - 0.1); else if (vMuster.x < 2.5) d = smoothstep(0.6, 0.7, abs(fract(q.x * 24.0) - 0.5) * 2.0); else if (vMuster.x < 3.5) d = 0.5 * step(0.5, fract(q.y * 13.0)) + 0.5 * step(0.5, fract(q.x * 26.0)); else if (vMuster.x < 4.5) d = smoothstep(0.3, 0.22, length(fract(q * 21.0) - 0.5)); else d = step(0.0, vObj.y - 1.2 - 0.02 * sin(q.x * 40.0));
       c = mix(c, mix(c * 0.35, vec3(0.75, 0.72, 0.66), step(dot(c, vec3(0.333)), 0.16)), d * 0.75 * oberteil * max(nahm, 0.35)); }
-    if (stoff > 0.01 && haut < 0.5 && nahm < 0.02) { c *= 0.90 + 0.12 * g; rauh = 0.93; }
+    float saumDreck = smoothstep(0.36, 0.03, vObj.y) * (0.55 + 0.45 * g) * 0.36; vec3 staub = vec3(0.115, 0.085, 0.055);      // Staub und Erde am unteren Saum: dunkler Stoff wird heller, heller dunkler
+    if (stoff > 0.01 && haut < 0.5 && nahm < 0.02) { c *= 0.90 + 0.12 * g; c = mix(c, staub, saumDreck); rauh = 0.93; }
     else if (stoff > 0.01 && haut < 0.5) { // Falten: Zug an Schultern, Ellbogen, Taille und Knie, lange Bahnen im Rock. Täler dunkler, Grate heller
       vec3 p = vObj; float w = n3(p * 6.0) * 1.6, rock = smoothstep(1.0, 0.75, p.y) * smoothstep(0.10, 0.17, length(p.xz)), a = atan(p.x, p.z);
       float quer = 1.0 - abs(2.0 * n3(vec3(p.x * 9.0 + w, p.y * 17.0 + abs(p.x) * 15.0 + w * 1.6, p.z * 9.0)) - 1.0), lang = 1.0 - abs(2.0 * n3(vec3(sin(a) * 5.5, p.y * 1.6 + w * 0.3, cos(a) * 5.5)) - 1.0), weich0 = n3(vec3(p.x * 15.0, p.y * 6.0, p.z * 15.0));
       float zug = 0.30 + 0.70 * max(max(exp(-pow((p.y - 1.06) / 0.07, 2.0)), exp(-pow((p.y - 1.38) / 0.07, 2.0)) * smoothstep(0.08, 0.16, abs(p.x))), max(exp(-pow((p.y - 1.15) / 0.06, 2.0)) * smoothstep(0.18, 0.21, abs(p.x)), exp(-pow((p.y - 0.50) / 0.09, 2.0)) + exp(-pow((p.y - 0.14) / 0.06, 2.0))));
-      float f = mix(quer * quer * zug + weich0 * 0.45, lang * 1.15 + weich0 * 0.25, rock); c *= (0.80 + 0.30 * smoothstep(0.10, 0.90, f)) * (0.95 + 0.10 * g); falte = f * mix(0.0045, 0.012, rock) + g * 0.0012 * nahm; rauh = 0.93; c += c * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0) * 0.35;      // Fussel am Umriss
+      float f = mix(quer * quer * zug + weich0 * 0.45, lang * 1.15 + weich0 * 0.25, rock); c *= (0.80 + 0.30 * smoothstep(0.10, 0.90, f)) * (0.95 + 0.10 * g); falte = f * mix(0.0045, 0.012, rock) + g * 0.0012 * nahm; rauh = 0.93;
+      // Webbild ohne Rauschen, erst wenn ein Faden größer als ein Bildpunkt wird: Köper (schräge Grate) an Hose und Rock, am Oberteil Leinwand oder Strick je nach Stück (vMuster.y)
+      float fein = smoothstep(0.004, 0.0012, px), hose = 1.0 - oberteil, u = p.y * 1400.0, v = a * 210.0, wb = hose > 0.5 ? sin(u + v) : vMuster.y < 0.35 ? abs(sin(v * 0.6)) * 1.6 - 0.8 + 0.3 * sin(u * 1.2) : sin(u) * sin(v);
+      c *= 1.0 + 0.09 * wb * fein; falte += wb * 0.00025 * fein;
+      // Nähte und Säume: Seitennähte an Rumpf und Beinen, Armloch, Bündchen am Handgelenk und umgeschlagener Hosensaum
+      float ax = abs(p.x), bein = step(p.y, 0.93), d = mix(abs(p.z + 0.004) + step(ax, 0.09) + step(0.18, ax), abs(p.z - 0.002) + step(0.072, ax) * step(ax, 0.112) + step(0.2, ax), bein);
+      d = min(d, abs((ax - 0.2) * 0.96 - (p.y - 1.44) * 0.27) + step(p.y, 1.28) + step(1.5, p.y)); d = min(d, abs(p.y - 0.955) + step(ax, 0.2) + step(1.0, p.y)); d = min(d, abs(p.y - 0.13) + step(0.2, ax) + step(hose, 0.5));
+      float steil = smoothstep(0.1, 0.3, fwidth(d) / px), naht = smoothstep(0.003 + px * 0.6, 0.0006, d) * smoothstep(0.012, 0.004, px) * steil * mix(1.0, 0.35 + 0.65 * step(0.45, fract((p.x + p.y + p.z) * 230.0)), fein), doppelt = (step(p.y, 0.13) * step(0.5, hose) + step(p.y, 0.955) * step(0.2, ax) * step(0.75, p.y)) * smoothstep(0.012, 0.004, px);
+      float grat = smoothstep(0.011, 0.004, d) * smoothstep(0.012, 0.004, px) * steil - naht; c *= (1.0 - 0.42 * naht) * (1.0 + 0.10 * grat) * (1.0 - 0.08 * doppelt); falte += 0.0012 * grat - naht * 0.0018 + doppelt * 0.0015;
+      // Abgewetzt an Knien und Ellbogen: heller, matter
+      float abrieb = (exp(-pow((p.y - 0.50) / 0.06, 2.0)) * smoothstep(-0.01, 0.04, p.z) * step(ax, 0.2) + exp(-pow((p.y - 1.16) / 0.05, 2.0)) * step(0.2, ax) * smoothstep(0.0, -0.04, p.z)) * (0.6 + 0.4 * quer);
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 1.25 + 0.006, abrieb * 0.2); c = mix(c, staub, saumDreck * (0.7 + 0.6 * weich0)); c += c * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0) * 0.35;      // Fussel am Umriss
     } else if (haut > 0.0) {
-      float fl = n3(vObj * 24.0), po = n3(vObj * 210.0); c *= mix(vec3(0.93, 0.96, 0.97), vec3(1.07, 1.0, 0.97), fl); c *= 1.0 + (po - 0.5) * 0.10 * nahm; falte = po * 0.0006 * nahm + fl * 0.0012; rauh = 0.52 + 0.14 * fl;
-      float ax = abs(vObj.x), y = vObj.y; if (y > 1.55 && vObj.z > 0.02) {
-        #define FLECK(mx, my, rx, ry) exp(-(pow((ax - mx) / rx, 2.0) + pow((y - my) / ry, 2.0)))
-        c = mix(c, c * vec3(1.16, 0.80, 0.76), 0.50 * FLECK(0.044, 1.652, 0.020, 0.016) + 0.45 * FLECK(0.0, 1.660, 0.012, 0.009)); c *= 1.0 - 0.30 * FLECK(0.033, 1.697, 0.021, 0.010) - 0.16 * FLECK(0.030, 1.676, 0.016, 0.0045);
-        float bo = 1.6955 - (ax - 0.0335) * (ax - 0.0335) * 16.0, an = smoothstep(0.0185, 0.015, abs(ax - 0.0335)); c *= 1.0 - 0.78 * an * smoothstep(0.0026 + px, 0.0008, abs(y - bo)) * step(0.085, vObj.z); c *= 1.0 - 0.28 * an * smoothstep(0.0020 + px, 0.0004, abs(y - bo - 0.0062));
-        c *= 1.0 - 0.80 * smoothstep(0.0048, 0.0018, length(vec2((ax - 0.0068) * 0.9, y - 1.6475))) * step(0.108, vObj.z); c *= 1.0 - 0.14 * smoothstep(0.004, 0.0, abs(ax - 0.026 - (1.648 - y) * 0.35)) * smoothstep(1.615, 1.63, y) * smoothstep(1.655, 1.645, y);      // Nasenlöcher, Falte zum Mundwinkel
-        c = mix(c, c * vec3(0.94, 0.64, 0.60), FLECK(0.0, 1.622, 0.020, 0.0075) * 0.6); c *= 1.0 - 0.62 * smoothstep(0.0015 + px * 0.6, 0.0003, abs(y - 1.6222 + ax * ax * 4.0)) * smoothstep(0.024, 0.019, ax); }
+      float fl = n3(vObj * 24.0), po = n3(vObj * 210.0); c *= mix(vec3(0.93, 0.96, 0.97), vec3(1.07, 1.0, 0.97), fl); c *= 1.0 + (po - 0.5) * 0.10 * nahm; falte = po * 0.0005 * nahm + fl * 0.0006; rauh = 0.6 + 0.12 * fl; hautRot = 1.0;
+      float ax = abs(vObj.x), y = vObj.y; if (y > 1.47) {      // Kopf und Hals: glatte Haut statt Tonknete, das Gesicht malt kopf.js
+        c /= mix(vec3(0.93, 0.96, 0.97), vec3(1.07, 1.0, 0.97), fl); c *= mix(vec3(0.975, 0.99, 0.995), vec3(1.025, 1.0, 0.99), fl) * (1.0 - (po - 0.5) * 0.06 * nahm); falte = po * 0.00016 * nahm + fl * 0.00015; rauh = 0.56 + 0.1 * fl;
+        if (y > 1.54 && y < 1.79 && vObj.z > 0.0 && px < 0.03) ${GESICHT_F} }
       else if (y < 0.86 && ax > 0.2) { float kn = fract(vObj.y * 34.0); c = mix(c, c * vec3(1.10, 0.84, 0.80), smoothstep(0.80, 0.77, y) * 0.4); c *= 1.0 - 0.10 * smoothstep(0.12, 0.0, abs(kn - 0.5)) * nahm; }      // Hände: Fingerkuppen röter, Knöchel
-    } else if (vArt.x < 0.05 && vObj.y > 1.67 && vObj.y < 1.705 && vObj.z > 0.085 && abs(vObj.x) < 0.052 && dot(c, vec3(0.333)) > 0.3) { // Auge
-      vec2 q = vec2(abs(vObj.x) - 0.0335, vObj.y - 1.6885); float d = length(q), zufall = fract(vMuster.z * 7.13); vec3 iris = zufall < 0.62 ? vec3(0.075, 0.032, 0.012) : zufall < 0.78 ? vec3(0.13, 0.085, 0.025) : zufall < 0.9 ? vec3(0.07, 0.14, 0.20) : vec3(0.07, 0.12, 0.05); iris *= 0.7 + 0.8 * smoothstep(0.0025, 0.0055, d) * n2(vec2(atan(q.y, q.x) * 9.0, 3.0));
-      c *= mix(vec3(1.0, 0.86, 0.82), vec3(1.0), smoothstep(0.016, 0.009, abs(q.x))); c *= 0.62 + 0.38 * smoothstep(0.009, 0.001, q.y); c = mix(c, iris, smoothstep(0.0066, 0.0058, d)); c = mix(c, vec3(0.004), smoothstep(0.0030, 0.0024, d)); c += vec3(0.85) * smoothstep(0.0019, 0.0008, length(q - vec2(0.0024, 0.0026))); rauh = 0.12; }
+      float warm = exp(-pow((y - 0.505) / 0.045, 2.0)) * smoothstep(0.0, 0.05, vObj.z) * step(ax, 0.16) + exp(-pow((y - 1.16) / 0.04, 2.0)) * step(0.2, ax) * smoothstep(0.0, -0.04, vObj.z) + smoothstep(0.079, 0.086, ax) * step(1.64, y) * step(y, 1.715) * step(abs(vObj.z + 0.02), 0.03) * step(ax, 0.11) + step(y, 0.9) * step(0.21, ax) * 0.5;
+      c = mix(c, c * vec3(1.10, 0.86, 0.82), min(warm, 1.0) * 0.32);      // Knie, Ellbogen, Ohren und Hände etwas röter
+    }
     else rauh = 0.7; }`,
-  fell: /* glsl */`c = zeichne(c, 22.0, 0.55, 0.95); float h = n3(vObj * vec3(95.0, 60.0, 26.0)), gr = n3(vObj * 5.0); c *= (0.62 + 0.62 * h) * (0.8 + 0.4 * gr); c = mix(c, c * 0.62, smoothstep(0.86, 1.05, vObj.y) * 0.6); falte = h * 0.012; rauh = 0.96;`,
+  // Fell: Strich längs des Körpers (an Hals und Beinen abwärts), Büschel, Gegenschattierung, Abzeichen. Das Schaf (iHaut = 0) trägt krause Wolle, unten etwas schmutzig
+  fell: /* glsl */`if (vArt.y > 0.5) { falte = 0.0; rauh = 0.12; } else { c = zeichne(c, 22.0, 0.55, 0.95); flaum = 1.0; float schaf = 1.0 - step(0.004, vMuster.x + vMuster.y + vMuster.z), nah = smoothstep(0.03, 0.008, length(fwidth(vObj))), kopf = smoothstep(0.35, 0.75, vObj.z), bein = smoothstep(0.66, 0.5, vObj.y) * (1.0 - kopf), wild = (1.0 - schaf) * smoothstep(0.2, 0.6, vArt.x);
+    vec3 q = mix(vObj * mix(vec3(85.0, 85.0, 15.0), vec3(85.0, 17.0, 85.0), max(bein, kopf * 0.7)), vObj * 64.0, schaf); float h = n3(q), gr = n3(vObj * 5.0), bu = n3(vObj * vec3(13.0, 13.0, 7.0) + 3.0), t = (vObj.y - 0.82 - 0.38 * kopf) / (0.2 - 0.09 * kopf);
+    c = mix(c, mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.2) * 0.64, smoothstep(0.1, 1.1, t) * 0.55 * wild); c = mix(c, c * 1.32 + vec3(0.016, 0.012, 0.008), (smoothstep(-0.25, -1.0, t) * (1.0 - bein) * 0.5 + smoothstep(0.1, 0.065, abs(vObj.x)) * bein * smoothstep(0.2, 0.55, vObj.y) * 0.3) * wild);      // Rücken dunkler, Bauch und Innenseiten heller
+    c *= 1.0 - 0.3 * smoothstep(0.42, 0.18, vObj.y) * wild * (0.4 + 0.6 * vMuster.z); c = mix(c, c * 1.4 + 0.02, smoothstep(0.84, 0.93, vObj.z) * smoothstep(1.25, 1.17, vObj.y) * wild * 0.45);      // dunkle Läufe, helle Schnauze
+    c = mix(c, c * vec3(0.84, 0.78, 0.66), smoothstep(0.86, 0.62, vObj.y) * schaf * smoothstep(0.3, 0.6, vArt.x) * 0.55); c *= mix(1.0, mix(0.74 + 0.52 * h, 0.76 + 0.48 * h, schaf), nah) * (0.86 + 0.28 * gr) * (1.0 + mix(0.2, 0.42, schaf) * (bu - 0.5)); falte = h * mix(0.005, 0.011, schaf) * nah + bu * 0.012; rauh = 0.96; }`,      // vArt.y = 1: Auge, glatt und glänzend
   schuppen: /* glsl */`c = zeichne(c, 26.0, -0.02, 0.12); vec2 q = vec2(vObj.z * 30.0, vObj.y * 34.0); q.x += floor(mod(floor(q.y), 2.0)) * 0.5; vec2 f = fract(q) - vec2(0.35, 0.5); float s = smoothstep(0.62, 0.35, length(f * vec2(0.9, 1.0)));
     float flanke = smoothstep(0.0, 0.5, vArt.x); c *= mix(1.0, 0.68 + 0.5 * s, flanke); c = mix(c, c * 0.32, smoothstep(0.03, 0.16, vObj.y)); c = mix(c, c * 0.5, smoothstep(0.55, 0.72, n3(vObj * vec3(3.0, 4.0, 13.0))) * flanke); c += 0.10 * s * flanke; falte = s * 0.006; rauh = 0.26;`,
-  haut: /* glsl */`c = zeichne(c, 24.0, 0.14, 0.3); float fl = smoothstep(0.52, 0.66, n3(vObj * 12.0)), w = n3(vObj * 60.0); c *= 0.8 + 0.4 * w; c = mix(c, c * 0.26, fl * smoothstep(0.1, 0.2, vObj.y) * vArt.x); falte = w * 0.008; rauh = 0.34;`,
+  haut: /* glsl */`c = zeichne(c, 24.0, 0.14, 0.3); flaum = 0.2; float fl = smoothstep(0.52, 0.66, n3(vObj * 12.0)), w = n3(vObj * 60.0); c *= 0.8 + 0.4 * w; c = mix(c, c * 0.26, fl * smoothstep(0.1, 0.2, vObj.y) * vArt.x);
+    float ruecken = smoothstep(0.16, 0.27, vObj.y); c = mix(c, mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.3) * 0.66, ruecken * 0.65); c = mix(c, c * 1.35 + vec3(0.02, 0.02, 0.01), smoothstep(0.12, 0.06, vObj.y) * 0.6); falte = w * 0.008; rauh = 0.34;`,
   saurier: S.HAUTMUSTER,
   ...T.MUSTER,      // eigene Zeichnung je neuer Art aus tiere.js
   zelle: /* glsl */`float w = n3(vObj * 24.0); c *= 0.8 + 0.4 * w; falte = w * 0.01; rauh = 0.35;`,
 };
 
+// Im Sonnenlicht, schon mit Schatten: flaum gibt Fell und Federn einen weichen hellen Rand, im Gegenlicht stärker; hautRot färbt den Übergang von Licht zu Schatten warm, wie Licht, das unter der Haut weiterläuft
+const SAUMLICHT = THREE.ShaderChunk.lights_fragment_begin.replace('\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS',
+  `\t\t{ float nv = saturate(dot(geometryNormal, geometryViewDir)), nl = dot(geometryNormal, directLight.direction); reflectedLight.directDiffuse += material.diffuseColor * directLight.color * RECIPROCAL_PI * (flaum * pow(1.0 - nv, 3.0) * (0.25 + 0.9 * saturate(dot(directLight.direction, -geometryViewDir))) * saturate(nl + 0.6) + hautRot * vec3(0.085, 0.032, 0.021) * smoothstep(-0.3, 0.05, nl) * smoothstep(0.45, 0.0, nl)); }
+\t\tRE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_RECT_AREA_LIGHTS`);
 function material(muster) {
   const mensch = muster === 'mensch';
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: muster === 'schuppen' || muster === 'saurier' ? THREE.DoubleSide : THREE.FrontSide }); if (muster === 'saurier') m.defines.SAURIER = 1; if (mensch) m.defines.MENSCH = 1; m.customProgramCacheKey = () => `wesen-${muster}`;      // sonst teilen sich alle Muster das zuerst übersetzte Programm
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, GU); s.uniforms.uNacht = U.uNacht; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${GELENKE}`)
-      .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal, gP = position; bewege(gP, objectNormal); vObj = position; ${mensch ? 'vArt = vec3(aArt.x + aArt.y + aArt.w, aArt.x, aArt.z); vMuster = vec3(floor(iKleid.w / 262144.0), 0.0, fract(iKleid.z * 0.000731));' : 'vArt = aArt; vMuster = iHaut;'}`)
+      .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal, gP = position;${mensch ? '\n#ifdef USE_INSTANCING_COLOR\nvGesicht = floor(instanceColor.r / 4.0); gesichtsform(gP, vGesicht, floor(instanceColor.g / 4.0), floor(instanceColor.b / 4.0));\n#else\nvGesicht = 0.0; vZug = vec4(0.0);\n#endif\n' : ''} bewege(gP, objectNormal); vObj = position; ${mensch ? 'vArt = vec3(aArt.x + aArt.y + aArt.w, aArt.x, aArt.z); vMuster = vec3(floor(iKleid.w / 262144.0), fract(iKleid.x * 0.000613), fract(iKleid.z * 0.000731));' : 'vArt = aArt; vMuster = iHaut;'}`)
       .replace('#include <begin_vertex>', 'vec3 transformed = gP;')
       .replace('#include <color_vertex>', `vColor = vec4(color + ${mensch ? 'farbe(iKleid.x) * aArt.y + farbe(iKleid.z) * aArt.z + farbe(iKleid.y) * aArt.w' : 'iHaut * aArt.z'}, 1.0);
         #ifdef USE_INSTANCING_COLOR
-          vColor.rgb += instanceColor.rgb * aArt.x;
+          vColor.rgb += ${mensch ? 'mod(instanceColor.rgb, 4.0)' : 'instanceColor.rgb'} * aArt.x;      // bei Menschen reisen Gesicht, Miene und Anlagen in den Farbwerten über 4 mit (figuren.js)
         #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vObj, vArt; uniform float uNacht; float falte, rauh; ${RAUSCHEN} ${BEULE} ${['fell', 'haut', 'schuppen'].includes(muster) ? ZEICHNUNG : ''}${mensch ? 'varying vec3 vMuster;' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vObj, vArt; uniform float uNacht; float falte, rauh, flaum = 0.0, hautRot = 0.0; ${RAUSCHEN} ${BEULE} ${['fell', 'haut', 'schuppen'].includes(muster) ? ZEICHNUNG : ''}${mensch ? `varying vec3 vMuster; varying float vGesicht; varying vec4 vZug; ${LIPPEN}` : ''}`)
       .replace('#include <color_fragment>', `diffuseColor *= vColor; { vec3 c = diffuseColor.rgb; ${MUSTER[muster]} diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rauh;')
+      .replace('#include <lights_physical_fragment>', mensch ? '#include <lights_physical_fragment>\nif (hautRot > 0.5) { material.specularColor *= 0.7; material.specularColorBlended *= 0.7; }' : '#include <lights_physical_fragment>')      // Haut glänzt nicht wie Kunststoff
       .replace('#include <normal_fragment_maps>', 'normal = beule(normal, falte, 1.0);')
+      .replace('#include <lights_fragment_begin>', SAUMLICHT)
       // Nachts bleiben Gestalten lesbar: ein Hauch Himmelslicht und ein heller Saum am Umriss, wie bei Mondschein
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (uNacht > 0.05) { float saum = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.055, 0.070, 0.105) + vec3(0.010, 0.014, 0.024) * saum * saum) * uNacht; }${mensch ? '\nif (vArt.z > 0.4 && vMuster.x < 5.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.085, 0.022, 0.010) * (1.0 - 0.85 * uNacht);      // Licht, das unter der Haut weiterläuft' : ''}`);
+        if (uNacht > 0.05) { float saum = 1.0 - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.055, 0.070, 0.105) + vec3(0.010, 0.014, 0.024) * saum * saum) * uNacht; }${mensch ? '\nif (vArt.z > 0.4 && vMuster.x < 5.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.036, 0.017, 0.012) * (1.0 - 0.85 * uNacht);      // Licht, das unter der Haut weiterläuft' : ''}`);
   };
   return mitSchein(m);
 }
@@ -191,6 +216,27 @@ const NAH_TIER = GUETE.fein <= 1 ? 46 : GUETE.fein < 1.5 ? 64 : 100;
 const blass = (c) => { const g = (c.r * 0.3 + c.g * 0.5 + c.b * 0.2) * 1.15 + 0.015; c.r += (g * 1.04 - c.r) * 0.62; c.g += (g - c.g) * 0.62; c.b += (g * 0.92 - c.b) * 0.62; };
 function farbton(g, art) { let f = g[G.FARBE]; if (art) { const a = art.gene[G.FARBE]; let d = f - a; d -= Math.round(d); f = a + d * 0.3; } return f - Math.floor(f); }
 
+// Kontaktschatten: ein weicher dunkler Fleck knapp über dem Boden unter jedem nahen Wesen, damit niemand schwebt. Liegt schräg wie der Hang, schreibt keine Tiefe und rückt per polygonOffset vor den Boden
+const FLECKEN = 320, NAH_FLECK = 70;
+class Flecken {
+  constructor(szene) {
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, fog: false,
+      vertexShader: 'varying vec2 vQ; varying float vS; void main(){ vQ = position.xz; vS = instanceColor.r; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vQ; varying float vS; void main(){ float r = dot(vQ, vQ); if (r >= 1.0) discard; float a = 1.0 - r; gl_FragColor = vec4(0.0, 0.0, 0.0, vS * a * sqrt(a)); }' });
+    this.n = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), m, FLECKEN); this.n.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLECKEN * 3), 3);
+    this.n.count = 0; this.n.frustumCulled = false; this.n.renderOrder = 1; this.n.name = 'kontaktschatten'; szene.add(this.n); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.dreh = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.p = new THREE.Vector3(); this.auf = new THREE.Vector3(0, 1, 0); this.y = new THREE.Vector3(0, 1, 0);
+  }
+  anfang(B, w) { this.i = 0; this.B = B; this.w = w; this.stark = 0.75 * (1 - 0.6 * B.nacht) * (1 - 0.35 * U.uNass.value); }
+  // x, z: Mitte; boden: Höhe der Standfläche samt Erdkrümmung; schwebt: Abstand der Füße zum Boden; l, b: halbe Länge und Breite; r: Blickrichtung wie st.r
+  setze(x, z, boden, schwebt, l, b, r) {
+    const B = this.B; if (this.i >= FLECKEN || !this.w) return; const d = Math.hypot(x - B.kx, boden - B.ky, z - B.kz); if (d > NAH_FLECK) return;
+    const hoch = Math.max(0, schwebt), s = this.stark * Math.exp(-hoch * 1.1) * (1 - smoothstep(d, NAH_FLECK * 0.55, NAH_FLECK)); if (s < 0.02) return; const w = this.w, e = 0.3, k = 1 + Math.min(hoch, 2) * 0.35;
+    this.v.set(w.h(x - e, z) - w.h(x + e, z), 2 * e, w.h(x, z - e) - w.h(x, z + e)).normalize(); this.q.setFromUnitVectors(this.y, this.v).multiply(this.dreh.setFromAxisAngle(this.auf, Math.PI / 2 - r));
+    this.m.compose(this.p.set(x, boden + 0.035, z), this.q, this.s.set(b * k, 1, l * k)); this.n.setMatrixAt(this.i, this.m); this.n.instanceColor.setX(this.i, s); this.i++;
+  }
+  fertig() { const n = this.n; n.count = this.i; n.visible = this.i > 0; if (this.i) { n.instanceMatrix.needsUpdate = true; n.instanceColor.needsUpdate = true; } }
+}
+
 const VIEH = { rind, schaf }, OHNE_MASZ = { vorn: 1, hinten: -1, breit: 0.5, hoch: 1, tief: 0 };
 const FISCH = { gang: 'schwimm', schritt: 1.25 }, OHNE = { masz: 0.5, ton: [0.1, 0.3, 0.3], gang: 'lauf', schritt: 2 };
 
@@ -204,7 +250,7 @@ export class WesenBild {
     netz('fischFern', fisch(2.4), sch, true, 128); netz('amphibie', amphibie(), ha); netz('amphibieFern', amphibie(2.5), ha, true, 128); netz('saeuger', saeuger(), fe); netz('saeugerFern', saeuger(2.5), fe, true, 128); this.fell = fe;
     this.menschen = new Figuren(szene, { mensch: material('mensch'), licht: lichtMaterial(), schatten: schattenMaterial(false, true) });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.9, depthTest: false }));
-    this.ring.renderOrder = 9; this.ring.visible = false; szene.add(this.ring);
+    this.ring.renderOrder = 9; this.ring.visible = false; szene.add(this.ring); this.flecken = new Flecken(szene);
     this.orte = new Map();      // id -> Bildposition, für Auswahl und Kamera
     this.gang = new Map(); this.uhr = 0; this.masse = {}; this.baut = new Map(); this.arten = new Map(); this.nr = 0; this.gezeigt = 0;
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color();
@@ -261,18 +307,22 @@ export class WesenBild {
     const echt = Math.min(0.1, Math.max(0, zeit - (this.zeit ?? zeit))), jetzt = sim.takt + a, dt = this.sim === sim && this.jetzt === jetzt ? 0 : echt, uhr = this.uhr = (this.uhr || zeit) + dt; this.sim = sim; this.jetzt = jetzt; this.zeit = zeit; GU.uUhr.value = uhr;      // In der Pause steht alles still: Dann rückt die Simulation nicht vor
     this.ring.visible = false; this.kam = kamera; if (kamera) { this.kegel.setFromProjectionMatrix(this.pv.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse.copy(kamera.matrixWorld).invert())); const E = kamera.matrixWorld.elements; B.kx = E[12]; B.ky = E[13]; B.kz = E[14]; B.px = kamera.projectionMatrix.elements[5] * innerHeight / 2; } else { B.kx = 0; B.ky = dist; B.kz = 0; B.px = 900; }
     if (this.artenVon !== sim.arten || this.artenZahl !== sim.arten.length) { this.arten.clear(); for (const q of sim.arten) this.arten.set(q.id, q); this.artenVon = sim.arten; this.artenZahl = sim.arten.length; }
-    B.a = a; B.dt = dt; B.auswahl = auswahl; B.uhr = uhr; B.nr = this.nr; B.lupe = clamp(dist / 55, 1, 2.4); B.meer = U.uMeer.value; B.welle = U.uWelle.value; B.nacht = U.uNacht.value; GU.uGlut.value = 1 + 2.4 * B.nacht; M_.bord = this.bord; M_.anfang(sim, B);
+    B.a = a; B.dt = dt; B.auswahl = auswahl; B.uhr = uhr; B.nr = this.nr; B.lupe = clamp(dist / 55, 1, 2.4); B.meer = U.uMeer.value; B.welle = U.uWelle.value; B.nacht = U.uNacht.value; GU.uGlut.value = 1 + 2.4 * B.nacht; M_.bord = this.bord; M_.anfang(sim, B); const F = this.flecken; F.anfang(B, kamera ? sim.welt : null);
     const liste = sim.wesen; let gezeigt = 0, vorher = null; for (let i = 0; i < liste.length; i++) {
       const o = liste[i]; let st = this.gang.get(o.id); const x = o.px + (o.x - o.px) * a, z = o.pz + (o.z - o.pz) * a; if (!st) { this.gang.set(o.id, st = { ph: (o.id * 1.7) % TAU, g: 0, r: o.r, x, z, v: 0, w: 0, neig: 0, roll: 0, y: 0, wx: 0, wz: 0, rad: 0, fl: 0, fx: 0, fz: 0, ax: 0, az: 0, lang: 0, tritt: 0, neu: true, nr: 0, kopf: 0, liegt: 0, hoehe: 0.5, fern: true, gleit: 1, mensch: null, ort: { x, y: 0, z, innen: false } }); this.orte.set(o.id, st.ort); } st.nr = this.nr;
       if (o.volk >= 0 && alsTier(sim, o)) this._tier(sim, o, st, x, z, auswahl, true);      // vom göttlichen Willen in ein Schaf verwandelt
-      else if (o.volk >= 0) { if (!vorher || vorher.id !== o.volk) vorher = sim.volk(o.volk); M_.zeige(sim, o, st, vorher, x, z); gezeigt++; if (o.id === auswahl && !st.ort.innen) this._ring(st.ort.x, st.ort.y, st.ort.z, (0.75 + Math.sin(zeit * 3) * 0.05) * B.lupe); }
+      else if (o.volk >= 0) { if (!vorher || vorher.id !== o.volk) vorher = sim.volk(o.volk); if (M_.zeige(sim, o, st, vorher, x, z)) this._fleckMensch(sim, o, st); gezeigt++; if (o.id === auswahl && !st.ort.innen) this._ring(st.ort.x, st.ort.y, st.ort.z, (0.75 + Math.sin(zeit * 3) * 0.05) * B.lupe); }
       else if (o.art && BILD[o.art]) this._art(sim, o, st, x, z, dist, auswahl);
       else { // Wer ausreißt, läuft dort, wo der Zufall ihn hinschickt, und kehrt danach weich zurück
         const b = this.bord?.size ? this.bord.get(o.id) : null, f = b && b.flucht; if (f) { st.fx = b.x; st.fz = b.z; } if (f || st.fl > 0.01) { st.fl += ((f ? 1 : 0) - st.fl) * (1 - Math.exp(-dt * 1.6)); this._tier(sim, o, st, x + (st.fx - x) * st.fl, z + (st.fz - z) * st.fl, auswahl); } else this._tier(sim, o, st, x, z, auswahl); }
       st.neu = false;
     }
     if (dt) this._abstand(dt); this.gezeigt = gezeigt; if (this.gang.size !== liste.length) for (const [id, st] of this.gang) if (st.nr !== this.nr) { this.gang.delete(id); this.orte.delete(id); }
-    for (const k in n) n[k].fertig(); M_.ende();
+    for (const k in n) n[k].fertig(); M_.ende(); F.fertig();
+  }
+  // Kontaktschatten unter einem Menschen, der draußen auf festem Grund steht; wer schwimmt oder an Bord ist, bekommt keinen
+  _fleckMensch(sim, o, st) {
+    const q = st.ort, F = this.flecken; if (q.innen || !F.w) return; const h = sim.welt.h(q.x, q.z); if (h < this.B.meer + 0.05) return; const g = kruemmung(q.x, q.z) + this.menschen.boden(q.x, q.z), r = 0.29 * this.B.lupe * wuchs(o.alter); F.setze(q.x, q.z, g, q.y - g, r, r * 0.9, st.r);
   }
   // Große Tiere stecken nicht ineinander: Wer zu nah ist, rückt im Bild weich zur Seite, der Kleinere weiter
   _abstand(dt) {
@@ -310,6 +360,7 @@ export class WesenBild {
     }
     const ort = st.ort; ort.x = x; ort.y = yy + kr + (fliegt ? 0 : Math.max(0.1, M.hoch * 0.45) * k); ort.z = z; const lang = (M.vorn - M.hinten) * k; if (o.id === auswahl) this._ring(x, kr + Math.max(h, meer) + 0.02, z, clamp(lang * 0.45, 0.8, 2.8));
     if (!netz || !this.B.sicht(x, yy, z, lang * 0.7 + 3)) return; this._bordTier(o, t); this.m.compose(this.p.set(x, yy + kr + (Math.abs(this.br) > 1 ? 0.16 * k : 0), z), this.q.setFromEuler(this.e.set(neig + this.bn, Math.PI / 2 - st.r, roll + this.br)), this.s.setScalar(k)); const fn = FERN[o.art] ||= `${o.art}Fern`, fern = this._fern(st, x, yy, z, lang); this._setze(fern && this.netze[fn] || !this.netze[o.art] ? fn : o.art, st.ph, schlag, 0, welle, null, kopf, laeuft ? weich(liegt) : liegt);
+    if ((laeuft || fliegt) && h > meer + 0.05) { const L = (M.vorn - M.hinten) * k, c = Math.cos(st.r), s = Math.sin(st.r), mz = (M.vorn + M.hinten) * 0.5 * k, b = fliegt ? 0.22 * L : Math.max(M.breit * 1.05 * k, 0.16 * L); this.flecken.setze(x + c * mz, z + s * mz, kr + h, yy + M.tief * k * (fliegt ? 0.75 : 1) - h, L * (fliegt ? 0.32 : 0.42), b, st.r); }
   }
 
   // Zufälle (zufaelle.js): ein Tier, das stürzt oder hinkt
@@ -342,6 +393,7 @@ export class WesenBild {
     }
     if (o.krank) blass(c); if (o.segen > 0) c.lerp(HELL, 0.3); this._ort(st, x, y, z, o, auswahl); if (!this.B.sicht(x, y, z, laenge + 2)) return;
     this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(neig, Math.PI / 2 - st.r, roll)), this.s.set(k * breit, k * hoch, k * lang)); this._bordTier(o, t); if (this.bn || this.br) this.m.compose(this.p.set(x, y + (Math.abs(this.br) > 1 ? 0.16 * k : 0), z), this.q.setFromEuler(this.e.set(neig + this.bn, Math.PI / 2 - st.r, roll + this.br)), this.s.set(k * breit, k * hoch, k * lang)); const fn = FERN[name] ||= `${name}Fern`, fern = this._fern(st, x, y, z, laenge); this._setze(fern || !this.netze[name] ? fn : name, st.ph, st.g, 0, wind, haut, kopf, liegt);
+    if (f > 2 && !imWasser) this.flecken.setze(x, z, kr + h, y - kr - h, (f === 3 ? 0.5 : 0.56) * k * lang, (f === 3 ? 0.36 : 0.27) * k * breit, st.r);
   }
   _ort(st, x, y, z, o, auswahl) { const q = st.ort; q.x = x; q.y = y; q.z = z; if (o.id === auswahl) this._ring(x, y, z, (0.75 + Math.sin(this.zeit * 3) * 0.05) * this.B.lupe); }
 

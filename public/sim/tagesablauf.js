@@ -7,6 +7,7 @@ import { PLATZ } from './grundriss.js';
 import { I, streu, gruppe, interessen, INTERESSE_SATZ, lernkraft, verblasse, setzeHeim, zug } from './persoenlichkeit.js';
 import { B as BAND, finde } from './beziehungen.js';
 import { karte } from './wege.js';
+import { WEGDAUER, GEHEN, ERREICHBAR } from './tempo.js';
 import { BERUFE, DENKT, FUEHRUNG, GERADE, PLAN_NAME, SAETZE, TIER_NAME, TIER_SAETZE, GRUPPEN_SAETZE } from './alltagstexte.js';
 
 // ---------- Uhr ----------
@@ -133,13 +134,20 @@ const SCHICHT = [PLAENE.tag, PLAENE.nacht, PLAENE.frueh, PLAENE.abend], WECKER =
 export const alterstufe = (w) => (w.linie === 1 ? 3 : w.alter < 130 ? 0 : w.alter > Math.max(700, w.maxAlter * 0.72) ? 2 : 1);      // Kind, Erwachsen, Alt, Maschine
 
 // Beruf: was man am besten kann, dazu ein Fach, das zur Zeit passt
+// w.weit: die Fächer, deren Arbeitsort von seinem Haus aus zu weit liegt, mit Haus und Alter bei der letzten Prüfung. Gespeichert, sonst hätte nach dem Laden mancher einen anderen Beruf.
+// Nach einem Umzug und einmal am Tag (240 Lebenseinheiten) sieht arbeitsort neu nach, Fach für Fach: Inzwischen kann ein Feld in der Nähe entstanden sein. Bis dahin bleibt es beim Beruf
+const zuWeit = (w, fach) => !!w.weit && w.weit.fach.includes(fach);
+function zuWeitWeg(w, fach) { (w.weit ||= { haus: w.haus || 0, alter: w.alter, fach: [] }).fach.push(fach); return null; }
+function pruefeWeit(sim, w, v) { const e = w.weit; if (!e || e.haus === (w.haus || 0) && w.alter >= e.alter && w.alter < e.alter + 240) return; const fach = e.fach.filter((f) => !platzFuers(sim, w, v, ARBEITSORT[f])); w.weit = fach.length ? { haus: w.haus || 0, alter: w.alter, fach } : undefined; }
 const FACH = Array.from({ length: 6 }, (_, t) => Array.from({ length: 8 }, (_, s) => BERUFE.filter((b) => b[1] === t && b[2] <= s && b[3] >= s)));
 const bestes = (w) => { const k = w.koennen; let b = 0; for (let i = 1; i < 6; i++) if (k[i] > k[b]) b = i; return b; };
-export function beruf(w, v) {
+export function beruf(w, v, ueberall = false) {
   if (!w.koennen || w.alter < 130 && w.linie !== 1) return null; if (w.char?.rolle === 'fuehrung') return FUEHRUNG; const t = bestes(w); if (w.koennen[t] < 0.18) return null;
   const l = FACH[t][v?.stufe || 0]; let k = Math.floor(streu(w.id, t, 23) * l.length); if (alterstufe(w) === 2) for (let i = 0; i < l.length && l[k][4]; i++) k = (k + 1) % l.length;      // Alte arbeiten nicht mehr nachts
   // Wo keine Werkstatt steht, schmiedet niemand: Dann gilt das nächste Fach, für das es einen Platz gibt
-  const hat = v?.orte && heimatort(v, w).hat; if (hat) for (let i = 0; i < l.length; i++) { const wo = ARBEITSORT[l[k][0]]; if (!wo || typeof wo === 'string' || wo.some((t) => hat.includes(t))) break; k = (k + 1) % l.length; } return l[k] || null;
+  const hat = v?.orte && heimatort(v, w).hat, fern = ueberall ? undefined : w.weit?.fach; let frei = !hat && !fern; if (!frei) for (let i = 0; i < l.length; i++) { const wo = ARBEITSORT[l[k][0]]; if (!(fern && fern.includes(l[k][0])) && (!wo || typeof wo === 'string' || !hat || wo.some((t) => hat.includes(t)))) { frei = true; break; } k = (k + 1) % l.length; }
+  // Und wer zu weit vom Meer oder vom nächsten Feld wohnt, hat ein anderes Fach (arbeitsort merkt es). Liegt alles zu weit, hat er keins und tut, was anfällt, statt dem Namen nach Hirte zu sein und daheim Beeren zu suchen
+  return frei || !fern ? l[k] || null : null;
 }
 const aufstehen = (w, schicht, kind, alt) => (kind ? 6.8 : alt ? 5.8 : schicht ? WECKER[schicht] + (w.ich[I.EULE] - 50) * 0.008 : 4.4 + w.ich[I.EULE] * 0.054);      // Lerchen um fünf, Nachteulen gegen neun
 // Was steht zur Stunde h im eigenen Plan? Grobe Form aus Alter und Schicht, gedehnt durch Fleiß, gefüllt nach Zügen, Glaube und Zeitalter.
@@ -173,7 +181,7 @@ const hobbyNr = (w, d) => Math.floor(streu(w.id, d, 31) * 3);
 // Während einer Lieblingsbeschäftigung steht in I.TUT 40 bis 42: welche der drei es ist. pauseVon macht daraus wieder den Plan-Schlüssel.
 const H0 = 40, pauseVon = (q) => (q[I.TUT] >= H0 ? P.HOBBY : q[I.TUT]), hobbyVon = (w) => interessen(w)[w.ich[I.TUT] - H0];
 export { pauseVon };
-const NAH = 13, weit2 = (w) => (w.zx - w.x) ** 2 + (w.zz - w.z) ** 2, bleib = (w) => { w.zx = w.x; w.zz = w.z; };
+const NAH = 13 / WEGDAUER, ZU_WEIT = (7 / WEGDAUER) ** 2, weit2 = (w) => (w.zx - w.x) ** 2 + (w.zz - w.z) ** 2, bleib = (w) => { w.zx = w.x; w.zz = w.z; };
 const m50 = (x) => (x - 50) / 50;
 
 // ---------- Die Neigung auf das Kultur-Netz ----------
@@ -213,15 +221,15 @@ export function pausiert(sim, w, v, aus, knapp = 0, ruf = 0) {
   if (w.band) w.band[BAND.DA] = w.band[BAND.TUER] = 0;
   // Gegessen und gerastet wird, wo man gerade ist, wenn das Haus zu weit weg liegt: Wege kosten sonst den halben Tag
   if (was === P.HOBBY) {      // Liegt der Lieblingsort heute zu weit weg, kommt eine andere Liebhaberei dran
-    const n = hobbyNr(w, d); let k = n; for (let i = 0; i < 3; i++) { k = (n + i) % 3; ortFuer(sim, w, v, interessen(w)[k][4]); if (weit2(w) < NAH * NAH) break; } q[I.TUT] = H0 + k;
+    const n = hobbyNr(w, d); let k = n; for (let i = 0; i < 3; i++) { k = (n + i) % 3; ortFuer(sim, w, v, interessen(w)[k][4]); if (weit2(w) < NAH * NAH) break; } if (weit2(w) > 4 * NAH * NAH) bleib(w); q[I.TUT] = H0 + k;      // Ist alles zu weit, tut man es, wo man ist
   } else if (was === P.SCHLAF) { ortFuer(sim, w, v, 'haus'); if (weit2(w) > 2500) bleib(w); }      // Nur wer wirklich weit weg ist, schläft unter freiem Himmel
-  else { ortFuer(sim, w, v, was === P.SPIEL ? 'platz' : was === P.RUHE ? (v.stufe ? 'haus' : 'feuer') : was === P.MAHL && !(v.stufe > 0) ? 'feuer' : 'haus'); if (weit2(w) > 49) bleib(w); }
+  else { ortFuer(sim, w, v, was === P.SPIEL ? 'platz' : was === P.RUHE ? (v.stufe ? 'haus' : 'feuer') : was === P.MAHL && !(v.stufe > 0) ? 'feuer' : 'haus'); if (weit2(w) > ZU_WEIT) bleib(w); }
   return true;
 }
 // Ein Takt Pause. gehe: schreite aus volk.js. Rückgabe false, wenn sie vorbei ist.
 export function raste(sim, w, v, gehe) {
   const q = w.ich, t = pauseVon(q); if (!t) return false; const b = w.band, da = !!b && b[BAND.DA] === sim.takt - 1 || gehe(sim, w, v), voll = (sim.takt + w.id) % STUNDE === 0;
-  if (!da) { w.rest -= 0.15; if (w.rest > 0 && !((t === P.HOBBY || t === P.RUHE) && (sim.takt + w.id) % 8 === 0 && neueStelle(sim, w, v))) return true; q[I.TUT] = 0; return false; }
+  if (!da) { w.rest -= 0.15; if (w.rest > 0 && !((t === P.HOBBY || t === P.RUHE) && (sim.takt + w.id) % 8 === 0 && (neueStelle(sim, w, v) || heimweg(sim, w, v, uhr(sim), tag(sim), stelle)))) return true; q[I.TUT] = 0; return false; }
   if (b) b[BAND.DA] = sim.takt; w.rest--; w.tempo = 0; if (IM_HAUS[t] && w.haus) {      // Wer drinnen ist, wird nicht gezeichnet
     const K = karte(sim); if (b && b[BAND.TUER] === w.haus && b[BAND.TUER_BAU] === K.bau) w.drin = w.haus; else {      // schon drin, und am Ort hat sich nichts geändert
     const x = K.haus.get(w.haus), h = x && !x.ruine ? x : null, e = h ? (h.x - w.x) ** 2 + (h.z - w.z) ** 2 : 0; if (h && (K.nr.has(h.id) ? K.abstand(K.nr.get(h.id), w.x, w.z) < 0.75 : e < (PLATZ[h.typ] + 0.75) ** 2)) { w.drin = h.id; if (b) { b[BAND.TUER] = h.id; b[BAND.TUER_BAU] = K.bau; } } else if (h && voll && t === P.SCHLAF && e < 2500) { ortFuer(sim, w, v, 'haus'); if (b) b[BAND.DA] = 0; } }      // umgezogen oder unterwegs eingeschlafen: auf und heim
@@ -229,7 +237,7 @@ export function raste(sim, w, v, gehe) {
   if (t === P.SCHLAF) {
     if ((sim.takt + w.id) % 5 === 0 && q[I.MUEDE] < 45) { const p = planStelle(w, v, uhr(sim), tag(sim)); if (p !== P.SCHLAF || voll && q[I.MUEDE] < 5 && planRest < 0.6 + q[I.FLEISS] * 0.026) w.rest = 0; }      // Ausgeschlafen: Wer fleißig ist, steht vor dem Wecker auf
   } else if (t === P.MAHL) { if (w.e < 0.95 && v.nahrung > 0.05) { const x = Math.min(0.05, v.nahrung, 1 - w.e); w.e += x; v.nahrung -= x; if (w.rest < 1 && w.e < 0.95 && v.nahrung > 1) w.rest = 1; } }      // Vom Tisch steht auf, wer satt ist
-  else if ((t === P.HOBBY || t === P.RUHE) && (sim.takt + w.id) % 8 === 0 && neueStelle(sim, w, v)) w.rest = 0;      // Im Plan steht jetzt etwas anderes
+  else if ((t === P.HOBBY || t === P.RUHE) && (sim.takt + w.id) % 8 === 0 && (neueStelle(sim, w, v) || heimweg(sim, w, v, uhr(sim), tag(sim), stelle))) w.rest = 0;      // Im Plan steht jetzt etwas anderes, oder es ist Zeit für den Heimweg
   if (w.rest > 0) return true;
   if (t === P.HOBBY) { const n = hobbyVon(w); q[I.LANG] = Math.max(0, q[I.LANG] - 45); if (w.koennen) w.koennen[n[3]] = klemme(w.koennen[n[3]] + 0.012 * lernkraft(w, n[3]) * (1 - w.koennen[n[3]])); v.stimmung = klemme(v.stimmung + 0.0006); }
   else if (t === P.SPIEL) { q[I.LANG] = Math.max(0, q[I.LANG] - 30); q[I.ALLEIN] = Math.max(0, q[I.ALLEIN] - 20); } else if (t === P.MAHL) q[I.ALLEIN] = Math.max(0, q[I.ALLEIN] - 8); else if (t === P.RUHE) { q[I.MUEDE] = Math.max(0, q[I.MUEDE] - 6); q[I.LANG] = Math.min(100, q[I.LANG] + 4); }
@@ -238,8 +246,11 @@ export function raste(sim, w, v, gehe) {
 // Beginnt im Plan gerade etwas Neues? Dann lässt man die Arbeit liegen, die Ordentlichen eher als die anderen. Wird alle 8 Takte gefragt.
 // true: w soll aufhören und neu wählen. Was bis dahin geschafft ist, zählt (siehe geschafft)
 const WEICHT = []; for (const c of [P.SCHLAF, P.MAHL, P.HOBBY, P.BESUCH, P.MARKT, P.FEUER, P.WIRTSHAUS, P.ANDACHT, P.FAMILIE, P.LERNEN, P.SPIEL, P.ERZAEHLEN, P.RUHE, P.WASCHEN]) WEICHT[c] = true;
-// Wer weit weg ist, geht so früh los, dass er zur Schlafenszeit daheim ist. h: Stunde
-function heimweg(sim, w, v, h, d, p) { if (p === P.SCHLAF || planRest > 4 || w.ich[I.MUEDE] < 40) return false; const x = karte(sim).haus.get(w.haus); if (!x || x.ruine) return false; const z = h + Math.min(3.5, Math.hypot(x.x - w.x, x.z - w.z) * 2 / STUNDE); return planStelle(w, v, z % 24, z >= 24 ? d + 1 : d) === P.SCHLAF; }
+// Wer weit weg ist, geht so früh los, dass er zur Schlafenszeit daheim ist, höchstens eine Dreiviertelstunde vorher. h: Stunde
+// Mehr nicht: Im Gehen dauert fast jeder Weg länger, und wer den ganzen anrechnet, liegt schon am Abend im Bett. Nachteulen verloren so ihre wachen Stunden vor Mitternacht
+// Ist die Schlafenszeit da und er noch unterwegs, beeilt er sich (zuSpaet, für volk.js)
+export const zuSpaet = (sim, w, v) => !!w.ich && w.ich[I.TUT] === P.SCHLAF && planStelle(w, v, uhr(sim), tag(sim)) === P.SCHLAF;
+function heimweg(sim, w, v, h, d, p) { if (p === P.SCHLAF || planRest > 4 || w.ich[I.MUEDE] < 40) return false; const x = karte(sim).haus.get(w.haus); if (!x || x.ruine) return false; const z = h + Math.min(0.75, Math.hypot(x.x - w.x, x.z - w.z) / (GEHEN * STUNDE)); return planStelle(w, v, z % 24, z >= 24 ? d + 1 : d) === P.SCHLAF; }
 let stelle = 0;
 // Hat in den letzten acht Takten eine neue Stelle im Plan begonnen? Welche, steht in stelle
 function neueStelle(sim, w, v) { const h = uhr(sim), d = tag(sim); stelle = planStelle(w, v, h, d); const rest = planRest; if (rest < 0.3) return false; const vor = h - 8 / STUNDE; if (planLang > 8 / STUNDE + 1e-6 && vor >= 0) return false; const p = stelleIm(w, v, vor < 0 ? vor + 24 : vor, vor < 0 ? d - 1 : d); planRest = rest; return p !== stelle; }
@@ -276,13 +287,28 @@ function stellen(sim, v, o) {
   for (let a = 0; a < 6.28; a += 0.3) for (let r = 3; r < 32; r += 1) { const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r; if (!W.drin(x, z)) break; const h = W.h(x, z) - W.meer; if (h < -0.3) break; if (h < 0.9 && h > 0.12) { s.kueste.push([x, z, r]); break; } } s.kueste.sort((a, b) => a[2] - b[2]); if (s.kueste.length > 8) s.kueste.length = 8;
   for (const h of v.haeuser) if ((h.typ === 'feld' || h.typ === 'vieh') && h.bau >= 1 && (h.x - o.x) ** 2 + (h.z - o.z) ** 2 < 400) { s.feld = [h.x, h.z]; break; } STELLEN.set(o, s); return s;
 }
+// Wer geht, arbeitet in der Nähe: dieselben Plätze, aber rund ums eigene Haus gesucht und nur so weit, wie man an einem Morgen kommt.
+// Je Haus einmal gesucht und gemerkt wie oben. kueste: die nächsten Uferstellen; gibt es keine, fischt hier niemand (siehe beruf)
+const UMS_HAUS = new WeakMap(), REICH = 7.5;
+function umsHaus(sim, h) {
+  const K = karte(sim); let s = UMS_HAUS.get(h); if (s && s.x === h.x && s.z === h.z && s.bau === K.bau) return s; s = { x: h.x, z: h.z, bau: K.bau, berg: null, wald: null, ufer: null, kueste: [] };      // wo ein Haus oder Fels steht, arbeitet niemand
+  const W = sim.welt; let bb = -9, bw = -9;
+  for (let r = 1.5; r <= REICH; r += 1.5) for (let a = 0; a < 6.28; a += 0.45) { const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r, q = W.h(x, z) - W.meer; if (q < 0.05 || q > 13 || !W.drin(x, z) || K.bei(x, z)) continue; if (q - r * 0.2 > bb) { bb = q - r * 0.2; s.berg = [x, z]; } const g = W.grenze[W.zelle(x, z)] - r * 0.05; if (q > 1 && g > bw) { bw = g; s.wald = [x, z]; } }
+  for (let a = 0; a < 6.28; a += 0.3) for (let r = 0.5; r <= REICH; r += 0.5) { const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r; if (!W.drin(x, z)) break; const q = W.h(x, z) - W.meer; if (q < -0.3) break; if (q < 0.9 && q > 0.12 && !K.bei(x, z)) { s.kueste.push([x, z, r]); break; } } s.kueste.sort((a, b) => a[2] - b[2]); if (s.kueste.length > 3) s.kueste.length = 3; s.ufer = s.kueste[0] || null;
+  UMS_HAUS.set(h, s); return s;
+}
+const daheim = (sim, w) => { const h = w.haus ? karte(sim).haus.get(w.haus) : null; return h && !h.ruine ? h : null; };
+// Die nächste Uferstelle vom eigenen Haus aus, [x, z, Abstand] oder null: Dort sammelt, wer am Wasser wohnt (volk.js)
+export const uferDaheim = (sim, w) => { const h = daheim(sim, w); return h ? umsHaus(sim, h).ufer : null; };
 export const hausVon = (w, v) => { if (w.haus) for (const h of v.haeuser) if (h.id === w.haus) return h.ruine ? null : h; return null; };
 const heimatort = (v, w) => { if (v.orte) for (const o of v.orte) if (o.id === w.heim) return o; return v.orte?.[0] || v; };
 export function ortFuer(sim, w, v, wo) {
   const o = heimatort(v, w); let x = o.x, z = o.z, r = 1.4 + (w.id % 5) * 0.45; const a = w.id * 2.39996 + tag(sim);
+  // In einer großen Stadt ist die Ortsmitte zu weit: Feuer und Platz sind dann die im eigenen Viertel
+  if (wo === 'feuer' || wo === 'platz') { const h = daheim(sim, w); if (h && (h.x - o.x) ** 2 + (h.z - o.z) ** 2 > ERREICHBAR ** 2) { x = h.x; z = h.z; } }
   const haus = wo === 'haus' ? hausVon(w, v) : null; if (haus) { x = haus.x; z = haus.z; r = 0.25 + (w.id % 4) * 0.18; }
   else if (wo === 'haus' || wo === 'feuer' || wo === 'platz') r = wo === 'platz' ? 3 + (w.id % 6) * 0.6 : 1.7 + (w.id % 4) * 0.5;
-  else { const typ = wo === 'wirtshaus' ? 'markt' : wo === 'werkstatt' ? 'werkstatt' : null, s = stellen(sim, v, o), p = typ ? null : s[wo]; if (p) { x = p[0]; z = p[1]; r = 0.6 + (w.id % 7) * 0.6; } else if (typ) for (const h of v.haeuser) if (h.typ === typ && h.bau >= 1 && !h.ruine && (h.x - o.x) ** 2 + (h.z - o.z) ** 2 < 900) { x = h.x; z = h.z; r = 2; break; } }
+  else { const typ = wo === 'wirtshaus' ? 'markt' : wo === 'werkstatt' ? 'werkstatt' : null, s = stellen(sim, v, o), h0 = typ ? null : daheim(sim, w), p = typ ? null : h0 && umsHaus(sim, h0)[wo] || s[wo]; if (p) { x = p[0]; z = p[1]; r = 0.6 + (w.id % 7) * 0.6; } else if (typ) for (const h of v.haeuser) if (h.typ === typ && h.bau >= 1 && !h.ruine && (h.x - o.x) ** 2 + (h.z - o.z) ** 2 < ERREICHBAR ** 2) { x = h.x; z = h.z; r = 2; break; } }
   w.zx = x + Math.cos(a) * r; w.zz = z + Math.sin(a) * r; const h = sim.welt.h(w.zx, w.zz) - sim.welt.meer; if (h < -0.2 || h > 14) { w.zx = x; w.zz = z; }
 }
 // Wo arbeitet dieser Beruf? Ein Platz in der Landschaft oder die passenden Gebäude, das beste zuerst
@@ -295,29 +321,45 @@ const ARBEITSORT = {
 };
 // Ist es die eigene Arbeit, geht man dorthin, wo sie getan wird. true: w.zx, w.zz sind gesetzt. Gibt es den Ort nicht, sucht volk.js selbst
 export function arbeitsort(sim, w, v, a) {
-  if (!w.ich || w.alter < KIND) return false; const b = beruf(w, v); if (!b || b[1] !== a || a === 4 && b !== FUEHRUNG && planStelle(w, v, uhr(sim), tag(sim)) !== P.ARBEIT) return false; const wo = ARBEITSORT[b[0]]; if (!wo) return false;
-  const o = heimatort(v, w), u = streu(w.id, tag(sim), 47); let x, z, r0 = 0.3, r1 = 1.6, n = 0;
-  if (typeof wo === 'string') { const s = stellen(sim, v, o), p = wo === 'kueste' ? s.kueste[Math.floor(u * Math.min(s.kueste.length, 5))] : s[wo]; if (!p) return false; x = p[0]; z = p[1]; if (wo === 'kueste') r1 = 1.1; else r1 = 3.5; }
-  else { for (const typ of wo) { let best = null, bw = 1e9; for (const h of v.haeuser) { if (h.typ !== typ || h.bau < 1 || h.ruine) continue; const e = (h.x - o.x) ** 2 + (h.z - o.z) ** 2; if (h.ort !== w.heim && e > 900) continue; const g = Math.sqrt(e) + (h.ort === w.heim ? 0 : 25) + streu(w.id, h.id, 48) * 14; if (g < bw) { bw = g; best = h; } } if (best) { x = best.x; z = best.z; n = PLATZ[typ] ?? 1.5; if (wo !== FELDER) { r0 = n + 0.15; r1 = n + 1.1; } break; } } if (x === undefined) return false; }
-  for (let i = 0; i < 6; i++) { const c = (u * 7 + i * 1.1 + w.id * 2.4) % 6.283, r = r0 + (r1 - r0) * streu(w.id, sim.takt + i, 49), px = x + Math.cos(c) * r, pz = z + Math.sin(c) * r, h = sim.welt.h(px, pz) - sim.welt.meer; if (h < 0.05 || h > 14 || wo === 'kueste' && h > 1.05) continue; w.zx = px; w.zz = pz; return true; }
+  if (!w.ich || w.alter < KIND) return false; pruefeWeit(sim, w, v);
+  for (let i = 0; i < 5; i++) { const da = ortDesFachs(sim, w, v, a); if (da !== null) return da; } return false;      // null: Dieses Fach liegt zu weit, das nächste ist dran
+}
+function ortDesFachs(sim, w, v, a) {
+  const b = beruf(w, v); if (!b || b[1] !== a || a === 4 && b !== FUEHRUNG && planStelle(w, v, uhr(sim), tag(sim)) !== P.ARBEIT) return false; const wo = ARBEITSORT[b[0]]; if (!wo) return false;
+  const p = platzFuers(sim, w, v, wo); if (!p) return p === null && !zuWeit(w, b[0]) ? zuWeitWeg(w, b[0]) : false;      // ab jetzt ein anderes Fach
+  const { x, z, r0, r1, nah } = p, u = streu(w.id, tag(sim), 47);
+  for (let i = 0; i < 6; i++) { const c = (u * 7 + i * 1.1 + w.id * 2.4) % 6.283, r = r0 + (r1 - r0) * streu(w.id, sim.takt + i, 49), px = x + Math.cos(c) * r, pz = z + Math.sin(c) * r, h = sim.welt.h(px, pz) - sim.welt.meer; if (h < 0.05 || h > 14 || wo === 'kueste' && h > 1.05 || nah && typeof wo === 'string' && karte(sim).bei(px, pz)) continue; w.zx = px; w.zz = pz; return true; }
   w.zx = x; w.zz = z; return true;
 }
+// Der Arbeitsplatz für wo aus ARBEITSORT: Mitte und Umkreis. null: vom eigenen Haus aus zu weit, false: gibt es im Ort nicht
+function platzFuers(sim, w, v, wo) {
+  const o = heimatort(v, w), u = streu(w.id, tag(sim), 47); let x, z, r0 = 0.3, r1 = 1.6, n = 0;
+  const h0 = daheim(sim, w), n0 = h0 ? umsHaus(sim, h0) : null;
+  if (typeof wo === 'string') { const s = stellen(sim, v, o); if (wo === 'kueste' && n0 && !n0.kueste.length) return null;
+    const p = wo === 'kueste' ? (n0 ? n0.kueste[Math.floor(u * n0.kueste.length)] : s.kueste[Math.floor(u * Math.min(s.kueste.length, 5))]) : n0 && n0[wo] || s[wo]; if (!p) return false; x = p[0]; z = p[1]; if (wo === 'kueste') r1 = 1.1; else r1 = n0 && n0[wo] ? 2 : 3.5; }
+  // Gebäude: das nächste vom eigenen Haus aus, mit etwas Eigensinn
+  else { for (const typ of wo) { let best = null, bw = 1e9; for (const h of v.haeuser) { if (h.typ !== typ || h.bau < 1 || h.ruine) continue; const e = (h.x - o.x) ** 2 + (h.z - o.z) ** 2; if (h.ort !== w.heim && e > ERREICHBAR ** 2 || h0 && (h.x - h0.x) ** 2 + (h.z - h0.z) ** 2 > 4 * ERREICHBAR ** 2) continue; const g = (h0 ? Math.hypot(h.x - h0.x, h.z - h0.z) : Math.sqrt(e)) + (h.ort === w.heim ? 0 : 25) + streu(w.id, h.id, 48) * 14 / WEGDAUER; if (g < bw) { bw = g; best = h; } } if (best) { x = best.x; z = best.z; n = PLATZ[typ] ?? 1.5; if (wo !== FELDER) { r0 = n + 0.15; r1 = n + 1.1; } break; } } if (x === undefined) return h0 ? null : false; }
+  return { x, z, r0, r1, nah: !!n0 };
+}
 // Wer am Wasser fischt, fischt, egal wie viel Gras dort wächst
-export const fischt = (w, v) => { const b = beruf(w, v); return !!b && ARBEITSORT[b[0]] === 'kueste' && b[1] === 0; };
+// Gefragt ist das Fach ohne Rücksicht auf den Weg: Wohnt ein Fischer zu weit vom Meer, sucht er in der Nähe seines Hauses, angelt dabei in Bach und Tümpel und bringt weiter Fisch heim. Sonst fehlte den frühen Völkern der Fisch,
+// der sie durch die Hungerjahre trägt (nahrung.js: ZEHRT)
+export const fischt = (w, v) => { const b = beruf(w, v, true); return !!b && ARBEITSORT[b[0]] === 'kueste' && b[1] === 0; };
 // Wohin mit der Tat „Gemeinschaft“? Der Plan kennt den Ort. Wen man besucht, weiß der Baustein Beziehungen:
 // zielPerson(sim, w, tat) liefert ein Wesen oder null, tat ist 'besuch' oder 'familie'. Ohne diese Funktion gilt w.freund.
 // Rückgabe false: Der Plan hat keinen Vorschlag, volk.js sucht selbst einen Platz.
 export function trefft(sim, w, v, zielPerson = null) {
   if (!w.ich) return false; const p = planStelle(w, v, uhr(sim), tag(sim));
   if (p === P.BESUCH || p === P.FAMILIE) {
-    let o = zielPerson?.(sim, w, p === P.BESUCH ? 'besuch' : 'familie') || null; if (!o && p === P.BESUCH && w.freund) sim.nachbarn(w.x, w.z, (x) => { if (x.id === w.freund && !x.tot) o = x; }, 24);
+    let o = zielPerson?.(sim, w, p === P.BESUCH ? 'besuch' : 'familie') || null; if (!o && p === P.BESUCH && w.freund) sim.nachbarn(w.x, w.z, (x) => { if (x.id === w.freund && !x.tot) o = x; }, 24 / WEGDAUER);
     if (!o || o.tot || o.volk < 0) { if (p === P.BESUCH) return false; ortFuer(sim, w, v, 'haus'); return true; }
     const zv = o.volk === v.id ? v : sim.volk(o.volk), h = zv && hausVon(o, zv), a = w.id * 2.39996; if (h && (o.ich?.[I.TUT] || p === P.FAMILIE)) { w.zx = h.x + Math.cos(a) * 1.1; w.zz = h.z + Math.sin(a) * 1.1; } else { w.zx = o.x + Math.cos(a) * 0.9; w.zz = o.z + Math.sin(a) * 0.9; } return true;
   }
   const wo = p === P.FEUER || p === P.ERZAEHLEN ? 'feuer' : p === P.WIRTSHAUS || p === P.MARKT ? 'wirtshaus' : null; if (!wo) return false; ortFuer(sim, w, v, wo); return true;
 }
 // Die meisten Völker kommen am Nachmittag nach der Arbeit zur Andacht, manche gleich am Morgen. Was von Gott selbst ausgelöst ist, wartet nicht auf die Uhr.
-export const andachtszeit = (sim, v = null) => { const h = uhr(sim); return v && v.id % 4 === 3 ? h >= 6.5 && h < 8 : h >= 16 && h < 18; };
+// spaeter: gefragt ist die Zeit in so vielen Takten
+export const andachtszeit = (sim, v = null, spaeter = 0) => { const h = (uhr(sim) + spaeter / STUNDE) % 24; return v && v.id % 4 === 3 ? h >= 6.5 && h < 8 : h >= 16 && h < 18; };
 
 // ---------- Was tut es gerade? ----------
 // Haltungen für die Darstellung: Arme 0 bis 1 gehoben, Knie 0 bis 1 gebeugt, Beugung des Rumpfs, Neigung des Körpers, dazu ein Takt: [was schwingt, Ausschlag, Tempo]
@@ -373,7 +415,7 @@ export function beschaeftigung(sim, w) {
     if (t === P.HOBBY) { const n = hobbyVon(w); return setze(n[0], weg ? 'Ist auf dem Weg zur Lieblingsbeschäftigung und geht deshalb schneller als zur Arbeit.' : INTERESSE_SATZ(sim, w, n)); }
     if (t === P.SPIEL) return setze('Spielt', nimm(SAETZE.spielen, 8 + (h / 3 | 0))); if (t === P.WARTUNG) return setze('Wartung', nimm(SAETZE.wartung, 9)); return setze(PLAN_NAME[t], nimm(t === P.RUHE ? SAETZE.ruhe : SAETZE.waschen, 10));
   }
-  if (w.tat < 0 && v?.andacht > 0 && w.kommt && w.tempo > 0.05) return setze(GERADE.zurAndacht[0], nimm(GERADE.zurAndacht[1], 21)); if (w.krank) return setze('Krank', nimm(SAETZE.krank, 11)); if (w.tat < 0) return w.tempo > 0.05 ? setze('Unterwegs', nimm(SAETZE.weg, 12)) : setze('Überlegt', nimm(SAETZE.ueberlegt, 12 + (h | 0))); const p = planStelle(w, v, h, d), b = beruf(w, v);
+  if (w.tat < 0 && (v?.andacht > 0 || v?.ruf > 0) && w.kommt && w.tempo > 0.05) return setze(GERADE.zurAndacht[0], nimm(GERADE.zurAndacht[1], 21)); if (w.krank) return setze('Krank', nimm(SAETZE.krank, 11)); if (w.tat < 0) return w.tempo > 0.05 ? setze('Unterwegs', nimm(SAETZE.weg, 12)) : setze('Überlegt', nimm(SAETZE.ueberlegt, 12 + (h | 0))); const p = planStelle(w, v, h, d), b = beruf(w, v);
   if (w.tat === 5 && v.imKrieg) return setze('Im Kampf', nimm(SAETZE.kampf, 13));
   if (w.linie === 1) return setze('Arbeit', nimm(SAETZE.maschine, 14));
   if (b && b[1] === w.tat && (p === P.ARBEIT || b === FUEHRUNG)) return setze(b[0], w.tempo > 0.05 ? nimm(SAETZE.wegArbeit, 15) : nimm(b[6], 16 + (h / 4 | 0)));

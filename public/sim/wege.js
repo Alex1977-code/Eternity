@@ -4,6 +4,7 @@
 import { PLATZ, segAbstand } from './grundriss.js';
 import { umriss, massstab } from './umriss.js';
 import { B } from './beziehungen.js';
+import { RENNEN } from './tempo.js';
 
 const OFFEN = new Set(['feld', 'vieh', 'tempel', 'markt', 'park', 'arena', 'hafen', 'startrampe', 'feuer', 'denkmal']);
 export const fest = (b) => !OFFEN.has(b.typ);
@@ -146,9 +147,9 @@ function raster(K, x, z, zx, zz, W = null) {
   return true;
 }
 function plane(sim, K, w, b, zx, zz, k) {
-  if (raster(K, w.x, w.z, zx, zz, geht(sim.welt, w.x, w.z) ? sim.welt : null)) { const s = b[B.SEITE] || seite(K, k, w, ECK.x, ECK.z); if (!b[B.SEITE]) { b[B.SEITE_AB] = sim.takt; b[B.SEITE_D] = Math.hypot(zx - w.x, zz - w.z) * 100; } b[B.SEITE] = s; b[B.ECK_X] = Math.round(ECK.x * 100); b[B.ECK_Z] = Math.round(ECK.z * 100); b[B.ZIEL_X] = Math.round(zx * 10); b[B.ZIEL_Z] = Math.round(zz * 10); return; }
+  if (raster(K, w.x, w.z, zx, zz, geht(sim.welt, w.x, w.z) ? sim.welt : null)) { const s = b[B.SEITE] || seite(K, k, w, ECK.x, ECK.z); if (!b[B.SEITE]) { b[B.SEITE_ZEIT] = 0; b[B.SEITE_D] = Math.hypot(zx - w.x, zz - w.z) * 100; } b[B.SEITE] = s; b[B.ECK_X] = Math.round(ECK.x * 100); b[B.ECK_Z] = Math.round(ECK.z * 100); b[B.ZIEL_X] = Math.round(zx * 10); b[B.ZIEL_Z] = Math.round(zz * 10); return; }
   if (!k) { b[B.SEITE] = 0; return; }      // nur das Gelände im Weg, und auch das Raster weiß keinen Weg: geradeaus weiter, der Fächer hilft
-  let s = b[B.SEITE], x, z; if (!s) { ecke(K, w.x, w.z, zx, zz, k, 1); const l = ECK.l; x = ECK.x; z = ECK.z; ecke(K, w.x, w.z, zx, zz, k, -1); if (ECK.l < l) { s = -1; x = ECK.x; z = ECK.z; } else s = 1; b[B.SEITE_AB] = sim.takt; b[B.SEITE_D] = Math.hypot(zx - w.x, zz - w.z) * 100; } else { ecke(K, w.x, w.z, zx, zz, k, s); x = ECK.x; z = ECK.z; }
+  let s = b[B.SEITE], x, z; if (!s) { ecke(K, w.x, w.z, zx, zz, k, 1); const l = ECK.l; x = ECK.x; z = ECK.z; ecke(K, w.x, w.z, zx, zz, k, -1); if (ECK.l < l) { s = -1; x = ECK.x; z = ECK.z; } else s = 1; b[B.SEITE_ZEIT] = 0; b[B.SEITE_D] = Math.hypot(zx - w.x, zz - w.z) * 100; } else { ecke(K, w.x, w.z, zx, zz, k, s); x = ECK.x; z = ECK.z; }
   b[B.SEITE] = s; b[B.ECK_X] = Math.round(x * 100); b[B.ECK_Z] = Math.round(z * 100); b[B.ZIEL_X] = Math.round(zx * 10); b[B.ZIEL_Z] = Math.round(zz * 10);
 }
 // Was steht auf dem Weg? Das Haus, in das man will, zählt nicht
@@ -169,9 +170,9 @@ export function schritt(sim, w, zx, zz, t, nah = 0.7) {
   if (b) {
     if (b[B.SEITE] && Math.abs(b[B.ZIEL_X] - zx * 10) + Math.abs(b[B.ZIEL_Z] - zz * 10) > 30) b[B.SEITE] = 0;      // das Ziel ist ein anderes geworden
     if (b[B.SEITE]) {
-      const dauer = sim.takt - b[B.SEITE_AB]; if (d * 100 < b[B.SEITE_D] - 150) { b[B.SEITE_AB] = sim.takt; b[B.SEITE_D] = d * 100; } else if (dauer > 240) { b[B.SEITE] = 0; w.tempo = 0; return true; }      // weiter geht es hier nicht
-      const da = (b[B.ECK_X] / 100 - w.x) ** 2 + (b[B.ECK_Z] / 100 - w.z) ** 2 < 0.1; if (dauer === 80) b[B.SEITE] = -b[B.SEITE];
-      if (da || dauer === 80 || blick) { const q = imWeg(K, w, zx, zz, fern); if (!q && linie(sim.welt, w.x, w.z, zx, zz)) b[B.SEITE] = 0; else if (da || dauer === 80) plane(sim, K, w, b, zx, zz, q); }
+      const vor = b[B.SEITE_ZEIT] / 100, dauer = vor + Math.min(1, t / RENNEN); b[B.SEITE_ZEIT] = Math.round(dauer * 100); if (d * 100 < b[B.SEITE_D] - 150) { b[B.SEITE_ZEIT] = 0; b[B.SEITE_D] = d * 100; } else if (dauer > 240) { b[B.SEITE] = 0; w.tempo = 0; return true; }      // weiter geht es hier nicht
+      const da = (b[B.ECK_X] / 100 - w.x) ** 2 + (b[B.ECK_Z] / 100 - w.z) ** 2 < 0.1, wende = dauer >= 80 && vor < 80; if (wende) b[B.SEITE] = -b[B.SEITE];
+      if (da || wende || blick) { const q = imWeg(K, w, zx, zz, fern); if (!q && linie(sim.welt, w.x, w.z, zx, zz)) b[B.SEITE] = 0; else if (da || wende) plane(sim, K, w, b, zx, zz, q); }
     } else if (blick || (geprueft = true, k = K.bei(w.x + dx / d * t, w.z + dz / d * t, 0.02))) {
       drin = k ? K.bei(w.x, w.z) : 0; const q = drin ? 0 : imWeg(K, w, zx, zz, fern); if (q) { plane(sim, K, w, b, zx, zz, q); geprueft = false; } if (blick || drin) geprueft = false;
     }
@@ -185,7 +186,7 @@ export function schritt(sim, w, zx, zz, t, nah = 0.7) {
   }
   const a = Math.atan2(dz, dx); if (!k && begehbar(sim, w, nx, nz)) { w.x = nx; w.z = nz; w.r = a; w.tempo = t; return false; }      // meist ist der gerade Weg frei
   for (const q of FAECHER) { const x = w.x + Math.cos(a + q) * t, z = w.z + Math.sin(a + q) * t; if (!begehbar(sim, w, x, z) || !drin && K.bei(x, z)) continue; w.x = x; w.z = z; w.r = a + q; w.tempo = t; return false; }
-  if (b && !b[B.SEITE] && raster(K, w.x, w.z, zx, zz, sim.welt)) { b[B.SEITE] = seite(K, 0, w, ECK.x, ECK.z); b[B.SEITE_AB] = sim.takt; b[B.SEITE_D] = d * 100; b[B.ECK_X] = Math.round(ECK.x * 100); b[B.ECK_Z] = Math.round(ECK.z * 100); b[B.ZIEL_X] = Math.round(zx * 10); b[B.ZIEL_Z] = Math.round(zz * 10); w.tempo = 0; return false; }      // eingeklemmt zwischen Fels und Hang: einmal mit Blick aufs Gelände planen
+  if (b && !b[B.SEITE] && raster(K, w.x, w.z, zx, zz, sim.welt)) { b[B.SEITE] = seite(K, 0, w, ECK.x, ECK.z); b[B.SEITE_ZEIT] = 0; b[B.SEITE_D] = d * 100; b[B.ECK_X] = Math.round(ECK.x * 100); b[B.ECK_Z] = Math.round(ECK.z * 100); b[B.ZIEL_X] = Math.round(zx * 10); b[B.ZIEL_Z] = Math.round(zz * 10); w.tempo = 0; return false; }      // eingeklemmt zwischen Fels und Hang: einmal mit Blick aufs Gelände planen
   w.tempo = 0; return true;
 }
 // Für Tiere, die ihren Weg selbst wählen: Darf w nach (x, z)? Liegt dort ein Haus oder ein Fels, geht es an dessen Wand entlang weiter, auf der Seite, zu der es ohnehin schaut.

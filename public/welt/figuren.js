@@ -12,6 +12,7 @@ import { kleide, schluessel, wuchs, kindskopf } from './aussehen.js';
 import { brueckenHoehe } from '../sim/siedlung.js';
 import { gehe } from './gang.js'; import { inSchritten, arbeite } from './koerper.js';
 import { GUETE } from './guete.js';
+import { I } from '../sim/persoenlichkeit.js';
 
 const { clamp, smoothstep } = THREE.MathUtils, { sin, cos, abs, min, max, PI, hypot, atan2, floor } = Math, TAU = PI * 2;
 // Ab welcher Höhe in Bildpunkten die feine und die mittlere Fassung gezeigt wird, und wie viele feine höchstens
@@ -20,6 +21,10 @@ const GRENZE = GUETE.fein <= 1 ? { nah: 74, mittel: 25, zahl: 170, gross: 190, p
 const P = new Float32Array(WERTE), D = new Float32Array(WERTE), C = new THREE.Color(), KRANK = [0.2, 0.32, 0.03], HELL = [1.6, 1.3, 0.7];
 // Wer das sagt, bewegt den Mund; wer schläft, hat die Augen zu. Gehört in die Zahl fForm des Shaders (gang.js)
 const formzahl = (bauch, kopf, schulter, lid, mund, muster) => floor(clamp(bauch, 0, 1) * 15.99) + floor(clamp(kopf, 0, 1) * 15.99) * 16 + floor(clamp(schulter, 0, 1) * 15.99) * 256 + floor(clamp(lid, 0, 1) * 15.99) * 4096 + floor(clamp(mund, 0, 1) * 3.99) * 65536 + muster * 262144;
+// Eigenart des Gangs für den Shader (gang.js: eigenart): iBew.z = Rumpf in 1/200 rad, darüber Armschwung, Ellbogen, Hüfte, Drehung, Wippen in Stufen; Spur (0: wie gebaut) und Regung im Stand reisen in iBew.w über 256
+const stufig = (x, a, d, n) => clamp(Math.round((x - a) / d), 0, n);
+const gangzahl = (vor, arm, ell, huefte, dreh, wipp) => Math.round(clamp(vor + 1.5, 0, 5.1) * 200) + 1024 * (stufig(arm, 0.4, 0.15, 7) + 8 * stufig(ell, 0, 0.12, 3) + 32 * stufig(huefte, 0.4, 0.2, 7) + 256 * stufig(dreh, 0.4, 0.2, 7) + 2048 * stufig(wipp, 0.5, 0.25, 7));
+const gangrest = (spur, ruhe) => 256 * ((spur < 0 ? 0 : 1 + stufig(spur, 0, 1 / 6, 6)) + 8 * stufig(ruhe, 0, 1 / 3, 3));
 
 export class Figuren {
   // netz(geometrie, stoff, schatten, zahl) legt ein Instanz-Netz an, stoff = { mensch, licht, schatten }
@@ -43,7 +48,7 @@ export class Figuren {
   }
   // Eine Instanz schreiben: Matrix, Farbe, dann iBew, iPose, iGlied, iKleid (siehe HALTUNGSTEIL in gang.js)
   _setze(o, ma, r, g, b, M, hose, akz, haut, form) {
-    const j = o.platz(), A = o.A, e = ma.elements; for (let i = 0; i < 16; i++) A[j + i] = e[i]; A[j + 16] = r; A[j + 17] = g; A[j + 18] = b; A[j + 19] = M.ph; A[j + 20] = M.g; A[j + 21] = P[W.B]; A[j + 22] = M.kopf; A[j + 23] = P[W.AL]; A[j + 24] = P[W.AR]; A[j + 25] = P[W.EL]; A[j + 26] = P[W.ER]; A[j + 27] = P[W.SL]; A[j + 28] = P[W.SR]; A[j + 29] = P[W.H]; A[j + 30] = P[W.K]; A[j + 31] = hose; A[j + 32] = akz; A[j + 33] = haut; A[j + 34] = form; return j;
+    const j = o.platz(), A = o.A, e = ma.elements; for (let i = 0; i < 16; i++) A[j + i] = e[i]; A[j + 16] = r; A[j + 17] = g; A[j + 18] = b; A[j + 19] = M.ph; A[j + 20] = M.g; A[j + 21] = M.gz; A[j + 22] = M.kopf; A[j + 23] = P[W.AL]; A[j + 24] = P[W.AR]; A[j + 25] = P[W.EL]; A[j + 26] = P[W.ER]; A[j + 27] = P[W.SL]; A[j + 28] = P[W.SR]; A[j + 29] = P[W.H]; A[j + 30] = P[W.K]; A[j + 31] = hose; A[j + 32] = akz; A[j + 33] = haut; A[j + 34] = form; return j;
   }
 
   anfang(sim, B) {
@@ -69,6 +74,7 @@ export class Figuren {
     const sig = (o.re ? o.re.ab * 2 + (sim.takt >= o.re.ab ? 1 : 0) : 0) + (o.posse ? 1e6 : 0) + (o.tempo > 0.05 ? 3e6 : 0) + (o.flieht ? 7e6 : 0) + (o.betet ? 1.3e7 : 0) + (o.ich ? o.ich[31] * 3e7 : 0) + (o.sagt ? o.sagt.bis * 11 : 0) + (o.tat + 1) * 5e9; let tu = M.tu;
     if (sig !== M.sig || wen % 8 === 0 || !M.kl) {
       M.sig = sig; this.tun(sim, o, v, tu, B.nacht); M.innen = imHaus(sim, o, v);
+      { const ich = o.ich, f = ich ? ich[I.FROHSINN] : 50, r = ich ? ich[I.REIZBAR] : 50; M.miene = (o.angst || 0) > 0.45 || o.flieht ? 2 : r > 72 && f < 50 ? 3 : f < 24 ? 4 : f > 62 ? 1 : 0; }      // Miene: 0 ruhig, 1 zufrieden, 2 besorgt, 3 zornig, 4 traurig
       if (tu.pose !== M.pose) { if (M.pose) M.p.set(M.aus); M.pose = tu.pose; M.hin = 0; } if (!M.kl || wen % 64 === 0 && schluessel(o, v) !== M.kl.schluessel) M.kl = kleide(o, v, M.kl || {}); M.erwachsen = o.alter > 260;
       if (!this.eng || M.klein || tu.mit || bord || M.innen) M.wx = M.wz = 0; else if (wen % 24 === 0) this._platz(o.id, x + M.ox, z + M.oz, M);
       M.blick = NaN; if (tu.pose.rund && !tu.mit) { let bd = 22; for (const f of this.feuer) { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < bd && d > 0.15) { bd = d; M.blick = atan2(f.z - z, f.x - x); } } }
@@ -87,7 +93,7 @@ export class Figuren {
     { const g = 1 - Math.exp(-dt * (pose.kreis ? 5 : 3)); M.ox += (zx - M.ox) * g; M.oz += (zz - M.oz) * g; } x += M.ox; z += M.oz;
     // Wer mitfährt (Ballon, Deck, Boot), wird getragen und macht keine Schritte, auch wenn sein Ort sich bewegt
     if (bord && bord.x !== undefined && !bord.flucht) { st.x = x; st.z = z; }
-    gehe(st, x, z, r, 'mensch', null, k, clamp(Math.sqrt(0.5 / k), 0.7, 1.5), 0.95 * k, dt); if (ph >= 0 && st.g > 0.05) st.ph = ph;
+    gehe(st, x, z, r, 'mensch', null, k, clamp(Math.sqrt(0.5 / k) * M.kl.gang.takt, 0.6, 1.8), 0.95 * k, dt); if (ph >= 0 && st.g > 0.05) st.ph = ph;
     if (bord && bord.r !== undefined) st.r = r; const h = M.ox || M.oz ? this.boden(x, z) : h0, trocken_ = !deck && trocken(x, z), tief = deck || trocken_ ? -1 : meer - h, kr = kruemmung(x, z), steht = 1 - min(1, st.g * 4);
     // Waten bis zur Brust, dann schwimmen
     const schwimmt = tief > 1.12 * k; if (schwimmt && M.pose !== POSE.schwimmt) { M.p.set(M.aus); M.pose = POSE.schwimmt; M.hin = 0; } else if (!schwimmt && M.pose !== pose) { M.p.set(M.aus); M.pose = pose; M.hin = 0; } const Q = M.pose, w = Q.w, gl = 1 - Math.exp(-dt * (Q.w[W.N] || Q.w[W.S] || M.p[W.S] || M.p[W.N] ? 4.5 : 8)); M.hin = min(1, M.hin + dt * 3);
@@ -104,13 +110,19 @@ export class Figuren {
     ort.innen = false; M.netz = null; const lie = min(1, (abs(P[W.N]) + abs(P[W.S])) / 1.4), knie = P[W.H] > 0.02 || P[W.K] > 0.02 ? 0.95 - hueftHoehe(P[W.H], P[W.K]) : 0; let y = (deck ? bord.y : kr + (schwimmt ? meer - 0.2 * k : trocken_ ? h : max(h, meer - 1.1 * k)) - (v && verschuettet(sim, o) ? 0.62 * k : 0)) + (P[W.Y] - knie * (1 - lie) + lie * (schwimmt ? 0 : P[W.N] ? 0.115 : 0.15)) * k; if (tief > 0 && B.welle.w > 0) { const d = x * B.welle.x + z * B.welle.y - B.welle.z; y += B.welle.w * (d > 0 ? Math.exp(-d * d * 0.16) : Math.exp(d * 0.055)); }
     ort.x = x; ort.y = y; ort.z = z; const d2 = (x - B.kx) ** 2 + (y - B.ky) ** 2 + (z - B.kz) ** 2; if (!B.sicht(x, y + 0.5 * k, z, 1.1 * k + 2.6)) return true;
     const gross = 1.75 * k * B.px / Math.sqrt(d2 + 0.01); let d = stufe(gross, M.stufe, GRENZE); if (d === 0 && this.nah >= GRENZE.zahl) d = 1; if (d === 0) this.nah++; M.stufe = d; this.zahlen[d]++; if (gross < 1.2) return true; M.klein = gross < 9 ? 3 : gross < 20 ? 2 : 0;
-    const spricht = Q.mund ? (o.sagt && o.sagt.bis > sim.takt || Q !== POSE.redet ? Q.mund : 0) : 0; M.lid += ((Q.zu ? 1 : 0) - M.lid) * gl; P[W.KN] = clamp(P[W.KN], -0.8, 0.9); P[W.KD] = clamp(P[W.KD], -1.3, 1.3); M.kopf = floor(150 + P[W.KN] * 100) + clamp(P[W.KD] / 4 + 0.5, 0.02, 0.98); M.ph = st.ph; M.g = st.g;
+    // Eigener Gang und Stimmung (aussehen.js: gang): Frohe federn, Traurige lassen Kopf und Arme hängen, wer eilt oder sich fürchtet, beugt sich vor und hält den Blick nach vorn. Wer mitfährt oder schwimmt, bleibt, wie er ist
+    const E = kl.gang, geh = 1 - steht, froh = o.ich ? clamp((o.ich[I.FROHSINN] - 50) / 32, -1, 1) : 0, eilt = max(smoothstep(st.g, 0.5, 0.9), o.flieht ? 1 : 0, clamp(((o.angst || 0) - 0.3) * 1.5, 0, 0.7)), trueb = max(0, -froh) * (1 - eilt), heiter = max(0, froh), still = bord || schwimmt;
+    if (!still) { const ab = 1 - lie; P[W.B] += ab * (E.vor * (0.4 + 0.6 * geh) + geh * (0.1 * eilt + 0.06 * trueb)); P[W.KN] += ab * (E.kopf + 0.16 * trueb - 0.07 * heiter - geh * 0.1 * eilt); }
+    M.gz = still ? gangzahl(P[W.B], 1, 0, 1, 1, 1) : gangzahl(P[W.B], E.arm * (1 + 0.2 * heiter - 0.25 * trueb) * (1 + 0.25 * eilt), E.ell + 0.1 * eilt, E.huefte * (1 - 0.25 * eilt) * (1 + 0.15 * heiter), E.dreh * (1 + 0.2 * eilt), E.wipp * (1 + 0.4 * heiter - 0.3 * trueb) * (1 - 0.3 * eilt));
+    const gw = still ? 0 : gangrest(E.spur, lie < 0.05 && P[W.H] < 0.05 && P[W.K] < 0.05 && !Q.kreis && !Q.dreht && !Q.schritt ? E.ruhe : 0);
+    const spricht = Q.mund ? (o.sagt && o.sagt.bis > sim.takt || Q !== POSE.redet ? Q.mund : 0) : 0; M.lid += ((Q.zu ? 1 : 0) - M.lid) * gl; P[W.KN] = clamp(P[W.KN], -0.8, 0.9); P[W.KD] = clamp(P[W.KD], -1.3, 1.3); M.kopf = floor(150 + P[W.KN] * 100) + gw + clamp(P[W.KD] / 4 + 0.5, 0.02, 0.98); M.ph = st.ph; M.g = st.g;
     const form = formzahl(kl.bauch, (kl.kopf || 0) * 0.4 + kindskopf(alt) * 0.95, kl.schulter, M.lid, spricht ? (0.5 + 0.5 * sin(t * 11 + sin(t * 5))) * (spricht > 1 ? 1 : 0.8) : 0, kl.muster), c = st.r, lang = 0.86 * k, vx = cos(c), vz = sin(c), lx = sin(P[W.S]) * lang, lv = -sin(P[W.N]) * lang;
     // Farben, krank und gesegnet färben alles
     let r0 = kl.oben[0], g0 = kl.oben[1], b0 = kl.oben[2], hose = kl.hose, akz = d === 2 ? kl.haarp : kl.akz, haut = kl.haut; if (o.krank) { r0 += (KRANK[0] - r0) * 0.12; g0 += (KRANK[1] - g0) * 0.12; b0 += (KRANK[2] - b0) * 0.12; haut = kl.fahl; } if (o.segen > 0) { r0 += (HELL[0] - r0) * 0.22; g0 += (HELL[1] - g0) * 0.22; b0 += (HELL[2] - b0) * 0.22; }
     // Gelegt wird um die Körpermitte: Wer liegt, nimmt Platz nach beiden Seiten. Modell +x zeigt nach (sin r, -cos r)
     this.m.compose(this.p.set(x + vx * lv + vz * lx, y, z + vz * lv - vx * lx), this._liegt(x, z, x + vx * lv + vz * lx, z + vz * lv - vx * lx, lie > 0.3 && !deck && !schwimmt ? (lie - 0.3) / 0.7 : 0, P[W.N], PI / 2 - c, P[W.S]), this.s.set(k * kl.breit, k, k * kl.tief));
-    const netz = this._tracht(kl.tracht, d === 0 && gross > GRENZE.gross && this.gross++ < GRENZE.portraets ? 'P' : d), j = this._setze(netz, this.m, r0, g0, b0, M, hose, akz, haut, form); if (d === 2) { if (M.klein) { const R = M.rec ||= new Float32Array(BREIT), A = netz.A; for (let i = 0; i < BREIT; i++) R[i] = A[j + i]; M.netz = netz; } return true; }
+    // Gesicht, Miene und Anlagen reisen in den Farbwerten über 4 mit (wesen.js, kopf.js), auch bei Haar, Bart und Hut: So sitzen sie auf jedem Gesicht
+    const z0 = this.z0 = 4 * ((kl.gesicht || 0) + 8 * (M.miene || 0)), z1 = this.z1 = 4 * (kl.zug1 || 0), z2 = this.z2 = 4 * (kl.zug2 || 0), netz = this._tracht(kl.tracht, d === 0 && gross > GRENZE.gross && this.gross++ < GRENZE.portraets ? 'P' : d), j = this._setze(netz, this.m, r0 + z0, g0 + z1, b0 + z2, M, hose, akz, haut, form); if (d === 2) { if (M.klein) { const R = M.rec ||= new Float32Array(BREIT), A = netz.A; for (let i = 0; i < BREIT; i++) R[i] = A[j + i]; M.netz = netz; } return true; }
     if (kl.haar) this._stueck(kl.haar, kl.haarf, M, hose, kl.akz, haut, form, HAARMUSTER); if (kl.bart) this._stueck(kl.bart, kl.haarf, M, hose, kl.akz, haut, form, HAARMUSTER); if (kl.hut && !(lie > 0.5)) this._stueck(kl.hut, kl.hutf, M, hose, kl.akz, haut, form); if (kl.umhang) this._stueck('umhang', kl.hutf, M, hose, kl.akz, haut, form);
     if (Q !== pose || lie > 0.5 && !Q.g.length) return true; const g = tu.g; for (let i = 0; i < g.length; i++) {
       const n = g[i], G = GERAET[n], boden = G.wo === 'boden'; if (boden && steht < 0.6 && n !== 'ball') continue; const o2 = this._teil(n); if (!o2) continue; if (!boden) { this._setze(o2, this.m, 1, 1, 1, M, hose, kl.akz, haut, form); if (G.licht && n !== 'bildfeld') this.leuchte(x + vx * 0.3 * k, z + vz * 0.3 * k, n === 'schirm' ? 1.5 : 3.1, n === 'flamme' ? 0.85 + 0.15 * sin(t * 9) * sin(t * 13.7) : 1, n); continue; }
@@ -126,7 +138,7 @@ export class Figuren {
   // Niemand steht in einem anderen: zwei- bis dreimal je Sekunde sehen, wer zu nah ist, und weich beiseite rücken. Aus der Ferne sieht man es nicht, dann entfällt es
   _raum() { const K = this.raster ||= new Map(); this.eng = this.B.lupe < 1.3; if (!this.eng || this.B.nr % 24) return; for (const l of K.values()) l.length = 0; for (const [id, st] of this.B.gang) { const M = st.mensch; if (!M || st.ort.innen) continue; const k = floor(st.ort.x / 1.2) * 4096 + floor(st.ort.z / 1.2); let l = K.get(k); if (!l) K.set(k, l = []); l.push(st.ort.x, st.ort.z, id); } if (K.size > 3000) K.clear(); }
   _platz(id, x, z, M) { let ax = 0, az = 0; const i = floor(x / 1.2), j = floor(z / 1.2), K = this.raster; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const l = K.get((i + a) * 4096 + j + b); if (l) for (let q = 0; q < l.length; q += 3) { if (l[q + 2] === id) continue; let dx = x - l[q], dz = z - l[q + 1], d = hypot(dx, dz); if (d > 0.4) continue; if (d < 0.02) { const w = id * 2.4; dx = cos(w); dz = sin(w); d = 1; } const u = (0.4 - min(d, 0.4) + (d === 1 ? 0.4 : 0)) * 0.5 / d; ax += dx * u; az += dz * u; } } const l = hypot(ax, az); if (l > 0.35) { ax *= 0.35 / l; az *= 0.35 / l; } M.wx = M.wx * 0.5 + ax; M.wz = M.wz * 0.5 + az; }
-  _stueck(name, f, M, hose, akz, haut, form, muster = 0) { const o = this._teil(name); if (o) this._setze(o, this.m, f[0], f[1], f[2], M, hose, akz, haut, form % 262144 + muster); }      // Muster nur auf dem Kleid, Haare haben ihr eigenes
+  _stueck(name, f, M, hose, akz, haut, form, muster = 0) { const o = this._teil(name); if (o) this._setze(o, this.m, f[0] + this.z0, f[1] + this.z1, f[2] + this.z2, M, hose, akz, haut, form % 262144 + muster); }      // Muster nur auf dem Kleid, Haare haben ihr eigenes
   // Der Schein einer Flamme oder eines Bildschirms. Wohin er fällt, entscheidet jede Oberfläche selbst (schein.js)
   leuchte(x, z, r, stark, art) { const n = this.B.nacht; if (n > 0.1) schein.licht(x, kruemmung(x, z) + max(this.boden(x, z), this.B.meer) + (art === 'feuer' ? 0.7 : 0.75), z, r, n * stark * (art === 'feuer' ? 3.5 : 2.5), art === 'schirm' ? 'schirm' : 'flamme'); }
   ende() {

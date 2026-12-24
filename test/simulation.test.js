@@ -10,6 +10,7 @@ import { Zufall } from '../public/sim/zufall.js';
 import { neuesWesen, lebe } from '../public/sim/leben.js';
 import { artenTakt, artname } from '../public/sim/arten.js';
 import { wirke } from '../public/sim/ereignisse.js';
+import { altarFuer } from '../public/sim/siedlung.js';
 
 const laufe = (sim, n) => { for (let i = 0; i < n; i++) sim.schritt(); return sim; };
 const bis = (sim, zeitalter, max = 40000) => { while (sim.hoechstes < zeitalter && sim.takt < max) sim.schritt(); return sim; };
@@ -211,7 +212,8 @@ test('Menschen reagieren sofort und verschieden auf Gottes Taten', () => {
   const nach = (tu, n = 12) => { const s = Simulation.laden(stand), v = s.voelker.reduce((a, b) => (a.pop > b.pop ? a : b)); s.effekte = []; for (const w of s.wesen) w.re = null; const b0 = v.gottesbild || 0; tu(s, v); laufe(s, n); return { s, v, arten: s.wesen.filter((w) => w.volk === v.id && w.re).map((w) => w.re.art), b0 }; };
   const blitz = nach((s, v) => s.ereignis('blitz', v.x + 4, v.z)), regen = nach((s) => s.ereignis('regen')), droh = nach((s) => s.sprich('Ich werde euch bestrafen!')), ruf = nach((s, v) => s.sprich('Kommt zu mir!', { x: v.x + 6, z: v.z }));
   assert.ok(blitz.arten.filter((a) => a === 'flucht' || a === 'furcht').length > 3, blitz.arten.join());
-  assert.ok(regen.arten.includes('jubel') && !regen.arten.includes('flucht'), regen.arten.join());
+  // Vor dem Regen flieht niemand. Brennt es im Dorf gerade, laufen ein, zwei Menschen vor dem Feuer weg (mit altem Gang in 5 von 12 Welten): Die zählen nicht
+  const vorRegen = regen.s.wesen.filter((w) => w.volk === regen.v.id && w.re && w.re.was !== 'fliehen').map((w) => w.re.art); assert.ok(vorRegen.includes('jubel') && !vorRegen.includes('flucht'), vorRegen.join());
   assert.ok(new Set(droh.arten).size > 1, 'alle reagieren gleich: ' + droh.arten.join());
   assert.ok(ruf.arten.includes('herbei'), ruf.arten.join());
   assert.ok(blitz.v.gottesbild < blitz.b0 && regen.v.gottesbild > regen.b0);
@@ -320,7 +322,8 @@ test('Entschluss der Sprach-KI wird streng gelesen', () => {
 
 test('wer angesehen wird, wendet sich zu und betet, danach geht die Arbeit weiter', () => {
   const s = laufe(bis(new Simulation(2), 8), 600); s.effekte.length = 0; const v = s.voelker.reduce((a, b) => (a.pop > b.pop ? a : b)), w = s.wesen.find((q) => q.volk === v.id && !q.krank); for (const q of s.wesen) if (q.glaube !== undefined) q.glaube = 0.8;
-  s.auge = { x: w.x, z: w.z, r: 8, kx: w.x + 20, kz: w.z, seit: s.takt, wer: w.id }; laufe(s, 60); assert.ok(w.tot || w.betet || w.flieht, 'der Angesehene betet nicht'); if (w.betet) assert.ok(Math.abs(Math.sin(w.r - Math.atan2(-0, 20))) < 0.9); assert.ok(s.auge.beter > 0);
+  // Gezählt wird, wie lange er in den 60 Takten betet, nicht nur der letzte Takt: Eine Wahrnehmung (er verneigt sich, er jubelt) überdeckt das Gebet für Augenblicke. Am Ende betet er noch immer
+  s.auge = { x: w.x, z: w.z, r: 8, kx: w.x + 20, kz: w.z, seit: s.takt, wer: w.id }; let gebetet = 0, zuletzt = 0, schief = 0; for (let i = 0; i < 60; i++) { s.schritt(); if (w.betet) { gebetet++; if (i >= 50) zuletzt++; if (Math.abs(Math.sin(w.r - Math.atan2(-0, 20))) >= 0.9) schief++; } } assert.ok(w.tot || gebetet > 45 && zuletzt > 0 || w.flieht, `der Angesehene betet ${gebetet} von 60 Takten, am Ende ${zuletzt} von 10`); assert.equal(schief, 0); assert.ok(s.auge.beter > 0);
   const n = s.wesen.filter((q) => q.schau).length; s.auge = null; laufe(s, 3); assert.ok(n > 0); assert.equal(s.wesen.filter((q) => q.schau).length, 0);
 });
 
@@ -337,11 +340,14 @@ test('Hunger drängt Charaktere zu Entschlüssen rund ums Essen, Gesetze wirken'
 });
 
 test('jedes Volk betet Gott regelmäßig an', { timeout: 300000 }, (t) => {
-  // Drei Andachten in 3000 Takten sind das Übliche, ein Krieg oder Unglück kann eine kosten: Es zählt die mittlere von drei Welten
-  const l = [2, 3, 4].map((saat) => { const sim = bis(new Simulation(saat), 8), v = sim.voelker.reduce((a, b) => (a.pop > b.pop ? a : b)), start = v.andachtNr; let hoch = 0;
-    for (let i = 0; i < 3000; i++) { sim.schritt(); hoch = Math.max(hoch, sim.wesen.filter((w) => w.volk === v.id && w.betet).length / v.pop); } assert.ok(start >= 1); return [v.andachtNr - start, hoch]; });
-  t.diagnostic(`Andachten ${l.map((q) => q[0]).join(', ')}; gemeinsam beten höchstens ${l.map((q) => `${(q[1] * 100).toFixed(0)} %`).join(', ')}`); const mitte = (k) => l.map((q) => q[k]).sort((a, b) => a - b)[1];
-  assert.ok(mitte(0) >= 3, `nur ${l.map((q) => q[0]).join(', ')} Andachten in 3000 Takten`); assert.ok(mitte(1) > 0.35);
+  // Gebetet wird alle zwei Tage zur selben Stunde (960 Takte). Gezählt wird ab einer Andacht, sie zählt mit: In 2600 Takte passen dann genau drei, bei jedem dritten Tag nur zwei. Ein Krieg oder Unglück kann eine kosten: Es zählt die mittlere von drei Welten.
+  // Kommt in den 1500 Takten davor gar keine, zählt die Welt mit null
+  // Geht das beobachtete Volk unterwegs in einem Nachbarvolk auf, sagt diese Welt nichts über seine Andachten: Dann zählt die nächste Saat
+  const l = []; for (const saat of [2, 3, 4, 5, 6, 7]) { if (l.length === 3) break; let amAltar = 0, beter = 0; const sim = bis(new Simulation(saat), 8), v = sim.voelker.reduce((a, b) => (a.pop > b.pop ? a : b)), vor = v.andachtNr; assert.ok(vor >= 1); for (let i = 0; i < 1500 && v.andachtNr === vor; i++) sim.schritt(); if (sim.voelker.includes(v) && v.andachtNr === vor) { l.push([0, 0, 0]); continue; } const start = v.andachtNr - 1; let hoch = 0;
+    for (let i = 0; i < 2600 && sim.voelker.includes(v); i++) { sim.schritt(); if (v.pop > 0) hoch = Math.max(hoch, sim.wesen.filter((w) => w.volk === v.id && w.betet).length / v.pop); if (v.andacht > 0 && v.andacht <= 40) for (const w of sim.wesen) if (w.volk === v.id && w.betet && !w.schau) { const a = altarFuer(v, w); beter++; if (Math.hypot(a.x - w.x, a.z - w.z) < a.r + 4.5) amAltar++; } }
+    if (sim.voelker.includes(v)) l.push([v.andachtNr - start, hoch, amAltar / Math.max(1, beter)]); } assert.equal(l.length, 3);
+  t.diagnostic(`Andachten ${l.map((q) => q[0]).join(', ')}; gemeinsam beten höchstens ${l.map((q) => `${(q[1] * 100).toFixed(0)} %`).join(', ')}; davon am Altar ${l.map((q) => `${(q[2] * 100).toFixed(0)} %`).join(', ')}`); const mitte = (k) => l.map((q) => q[k]).sort((a, b) => a - b)[1];
+  assert.ok(mitte(0) >= 3, `nur ${l.map((q) => q[0]).join(', ')} Andachten in 2600 Takten`); assert.ok(mitte(1) > 0.35); assert.ok(mitte(2) > 0.9, 'Man betet verstreut statt gemeinsam am Altar');
 });
 
 test('Erinnerungen werden weitererzählt und überleben den Zeugen', () => {

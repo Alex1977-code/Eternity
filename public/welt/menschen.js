@@ -3,14 +3,15 @@
 // Maße in Metern, Blick nach +z, Füße auf y = 0, die linke Seite liegt bei +x. Knochenpunkte wie in gang.js.
 import * as THREE from 'three';
 import { netzAus, verbinde } from './koerper.js';
+import { kopf } from './kopf.js';
 import { gelenke, kennung, GANG } from './gang.js';
 
 const F = new THREE.Color(), { sin, abs, min, max, hypot, PI } = Math; export const TAU = PI * 2;
 export const weich = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // Farbzonen: Oberteil, Hose, Haut, Akzent kommen je Figur aus den Instanzwerten, der Rest ist feste Farbe
 export const TOP = { ton: 1 }, HOSE = { hose: 1 }, HAUT = { haut: 1 }, AKZ = { akz: 1 }, fest = (f) => ({ f });
-// Marken in aG2.w: Rock (folgt den Beinen), Auge (schließt sich), Mund (bewegt sich beim Reden), Ding (wächst nicht mit Bauch und Schultern)
-export const ROCK = -1, AUGE = -2, MUND = -3, DING = -4;
+// Marken in aG2.w: Rock (folgt den Beinen), Ding (wächst nicht mit Bauch und Schultern)
+export const ROCK = -1, DING = -4;
 
 // ---------- Grundformen ----------
 export function eigen(g, z, { glied = null, marke = 0, leib = true } = {}) {
@@ -40,7 +41,7 @@ export function nur(g, ok) { const p = g.attributes.position, i = g.index.array,
 // Ferne Fassung: jedes Volumen wird ein einfaches Prisma, das starr an seinem Knochen hängt
 function prismen(teile, n = 5) {
   const l = [], OBEN = new THREE.Vector3(0, 1, 0); for (const t of teile) {
-    if (t.fern === 0) continue; const b = t.b || t.a, r = max(0.034, t.r), r2 = max(0.03, t.r2 ?? t.r), s = t.s || [1, 1, 1], d = hypot(b[0] - t.a[0], b[1] - t.a[1], b[2] - t.a[2]), o = { glied: t.bein }, m = [0, 1, 2].map((i) => (t.a[i] + b[i]) / 2);
+    if (t.fern === 0 || t.mittel) continue; const b = t.b || t.a, r = max(0.034, t.r), r2 = max(0.03, t.r2 ?? t.r), s = t.s || [1, 1, 1], d = hypot(b[0] - t.a[0], b[1] - t.a[1], b[2] - t.a[2]), o = { glied: t.bein }, m = [0, 1, 2].map((i) => (t.a[i] + b[i]) / 2);
     if (d < 0.06) { l.push(eigen(new THREE.IcosahedronGeometry(1, 0).scale(r * s[0] * 1.08, r * s[1] * 1.08, r * s[2] * 1.08).translate(...m), t, o)); continue; }
     const g = new THREE.CylinderGeometry(r2, r, d + (r + r2) * 0.5, n, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(OBEN, new THREE.Vector3(...b).sub(new THREE.Vector3(...t.a)).normalize())).scale(...s).translate(...m); l.push(eigen(g, t, o));
   } return l;
@@ -48,29 +49,26 @@ function prismen(teile, n = 5) {
 
 // ---------- Körperteile: Listen aus Volumen ----------
 const paar = (fn) => [fn(1, 0), fn(-1, PI)].flat(), B = (ph, glied) => ({ bein: ['mensch', 'bein', ph, glied] }), A = (ph, glied) => ({ bein: ['mensch', 'arm', ph, glied] });
-// Schädel, Jochbögen, Kiefer, Brauenwulst, Nase mit Flügeln, Lippenwölbung. Die feinen Züge malt der Stoff dazu (wesen.js, MUSTER.mensch)
-const KOPF = [
-  { a: [0, 1.44, -0.014], b: [0, 1.575, -0.002], r: 0.057, r2: 0.05, k: 0.03, ...HAUT }, { a: [0, 1.708, -0.006], r: 0.098, s: [0.83, 1.04, 1.02], k: 0.03, ...HAUT }, { a: [0, 1.654, 0.034], r: 0.078, s: [0.83, 1.08, 0.92], k: 0.035, fern: 0, ...HAUT },
-  { a: [0, 1.628, 0.07], r: 0.034, s: [1.15, 0.9, 0.95], k: 0.03, fern: 0, ...HAUT }, { a: [0, 1.584, 0.082], r: 0.0215, s: [1.1, 0.9, 0.9], k: 0.028, fern: 0, ...HAUT }, { a: [0, 1.703, 0.1], b: [0, 1.664, 0.122], r: 0.0085, r2: 0.0125, k: 0.014, fern: 0, ...HAUT }, { a: [0, 1.6585, 0.1235], r: 0.0125, k: 0.01, fern: 0, ...HAUT },
-  ...[1, -1].flatMap((x) => [{ a: [x * 0.044, 1.6555, 0.071], r: 0.022, s: [1, 0.9, 0.9], k: 0.03, fern: 0, ...HAUT }, { a: [x * 0.062, 1.628, 0.018], b: [x * 0.02, 1.586, 0.074], r: 0.021, r2: 0.0175, k: 0.028, fern: 0, ...HAUT }, { a: [x * 0.0125, 1.655, 0.1165], r: 0.0088, k: 0.009, fern: 0, ...HAUT }, { a: [x * 0.013, 1.7125, 0.0965], b: [x * 0.05, 1.712, 0.08], r: 0.0115, k: 0.02, fern: 0, ...HAUT },
-    { a: [x * 0.082, 1.694, -0.004], b: [x * 0.08, 1.658, 0.004], r: 0.021, r2: 0.013, s: [0.45, 1, 0.75], k: 0.01, fern: 0, ...HAUT }]),
-];
-// Augäpfel mit Lidern, Brauen und Lippen liegen als eigene kleine Flächen obenauf: So bleiben sie scharf. Iris, Wimpern und Lippenrot malt der Stoff
-const lid = (x, oben) => eigen(new THREE.SphereGeometry(1, 10, 3, 0, TAU, 0, PI * (oben ? 0.36 : 0.26)).scale(0.0168, 0.0118, 0.0128).rotateX(oben ? 0.62 : PI - 0.5).rotateZ(oben ? -x * 0.06 : 0).translate(x * 0.0335, 1.6885, 0.0935), HAUT, { marke: AUGE });
-const lippe = (y, z, b, h, t, ober) => { const g = new THREE.SphereGeometry(1, 12, 6).scale(b, h, t), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const q = p.getX(i) / b; p.setZ(i, p.getZ(i) - q * q * 0.010); p.setY(i, p.getY(i) * (1 - 0.55 * q * q) + (ober ? -0.0012 * Math.exp(-q * q * 18) : 0)); } g.computeVertexNormals(); return eigen(g.translate(0, y, z), { f: '#a8483c', haut: 0.72 }, ober ? {} : { marke: MUND }); };
-const gesicht = () => [...[1, -1].flatMap((x) => [kugel([x * 0.0335, 1.6885, 0.0935], [0.0155, 0.0106, 0.0122], fest('#cfc6b8'), { marke: AUGE, d: 2 }), lid(x, true), lid(x, false), stab([x * 0.015, 1.7135, 0.1095], [x * 0.034, 1.7185, 0.1045], 0.0034, 0.0038, { f: '#000000', haut: 0.22 }, { n: 5 }), stab([x * 0.034, 1.7185, 0.1045], [x * 0.0535, 1.7125, 0.0885], 0.0038, 0.0018, { f: '#000000', haut: 0.22 }, { n: 5 })]), lippe(1.6262, 0.1035, 0.0215, 0.0048, 0.0075, true), lippe(1.6178, 0.102, 0.0185, 0.0056, 0.0078, false)];
-const HAND = (x, ph) => [{ a: [x * 0.256, 0.885, 0.046], b: [x * 0.2575, 0.838, 0.061], r: 0.029, r2: 0.035, s: [0.55, 1, 1.12], k: 0.02, ...A(ph, 2), ...HAUT }, { a: [x * 0.258, 0.82, 0.066], b: [x * 0.252, 0.757, 0.078], r: 0.033, r2: 0.023, s: [0.5, 1, 1.15], k: 0.012, fern: 0, finger: 1, ...A(ph, 2), ...HAUT }, { a: [x * 0.251, 0.872, 0.078], b: [x * 0.242, 0.846, 0.098], r: 0.0165, r2: 0.0135, k: 0.014, fern: 0, ...A(ph, 2), ...HAUT }];
+// Kopf und Gesicht nah und mittel sind eine gerechnete Fläche (kopf.js). Hier steht nur noch, was die ferne Fassung daraus macht: Hals und Schädel
+const KOPF = [{ a: [0, 1.44, -0.014], b: [0, 1.575, -0.002], r: 0.057, r2: 0.05, k: 0.03, ...HAUT }, { a: [0, 1.708, -0.006], r: 0.098, s: [0.83, 1.04, 1.02], k: 0.03, ...HAUT }];
+const HAND = (x, ph) => [{ a: [x * 0.256, 0.885, 0.046], b: [x * 0.2575, 0.838, 0.061], r: 0.029, r2: 0.035, s: [0.55, 1, 1.12], k: 0.02, ...A(ph, 2), ...HAUT }, { a: [x * 0.258, 0.82, 0.066], b: [x * 0.252, 0.757, 0.078], r: 0.033, r2: 0.023, s: [0.5, 1, 1.15], k: 0.012, mittel: 1, finger: 1, ...A(ph, 2), ...HAUT }, { a: [x * 0.251, 0.872, 0.078], b: [x * 0.24, 0.835, 0.1], r: 0.0165, r2: 0.012, k: 0.012, mittel: 1, ...A(ph, 2), ...HAUT }];
 // Vier Finger und der Daumen, leicht gekrümmt wie bei einer ruhenden Hand
 const finger = () => paar((x, ph) => { const o = { glied: ['mensch', 'arm', ph, 2], n: 5 }, l = []; for (let i = 0; i < 4; i++) { const z = 0.0405 + i * 0.0165, g = [0.82, 1, 1.06, 0.95][i], y = 0.826 - [0.004, 0, 0, 0.004][i], B2 = [x * 0.2565, y - 0.031 * g, z + 0.004], C2 = [x * 0.246, y - 0.066 * g, z + 0.009]; l.push(stab([x * 0.258, y + 0.012, z], B2, 0.0088, 0.0078, HAUT, o), stab(B2, C2, 0.008, 0.0058, HAUT, o), kugel(C2, 0.0058, HAUT, { ...o, d: 0 })); }
   const D = [x * 0.2435, 0.848, 0.0965], E2 = [x * 0.239, 0.82, 0.109], F2 = [x * 0.2365, 0.797, 0.112]; return [...l, stab(D, E2, 0.0125, 0.0098, HAUT, o), stab(E2, F2, 0.0098, 0.0068, HAUT, o), kugel(F2, 0.007, HAUT, { ...o, d: 0 })]; });
-const UNTERARM = (x, ph) => [{ a: [x * 0.247, 1.16, -0.018], b: [x * 0.256, 0.9, 0.044], r: 0.041, r2: 0.027, k: 0.03, ...A(ph, 2), ...HAUT }], OBERARM = (x, ph) => [{ a: [x * 0.195, 1.415, 0], b: [x * 0.245, 1.16, -0.018], r: 0.054, r2: 0.041, k: 0.04, ...A(ph, 1), ...HAUT }];
-const SCHIENBEIN = (x, ph) => [{ a: [x * 0.095, 0.52, 0.014], b: [x * 0.098, 0.36, -0.016], r: 0.051, r2: 0.052, k: 0.04, ...B(ph, 2), ...HAUT }, { a: [x * 0.098, 0.36, -0.016], b: [x * 0.1, 0.08, -0.016], r: 0.048, r2: 0.03, k: 0.04, ...B(ph, 2), ...HAUT }], OBERSCHENKEL = (x, ph) => [{ a: [x * 0.086, 0.92, 0], b: [x * 0.095, 0.53, 0.016], r: 0.086, r2: 0.056, k: 0.05, ...B(ph, 1), ...HAUT }];
+// Arme schlank wie gewachsen, am Ellbogen und Handgelenk nur dezent schmaler
+const UNTERARM = (x, ph) => [{ a: [x * 0.247, 1.16, -0.018], b: [x * 0.256, 0.9, 0.044], r: 0.039, r2: 0.025, k: 0.03, ...A(ph, 2), ...HAUT }],
+  OBERARM = (x, ph) => [{ a: [x * 0.195, 1.415, 0], b: [x * 0.245, 1.16, -0.018], r: 0.054, r2: 0.039, k: 0.04, ...A(ph, 1), ...HAUT }];
+// Beine: vorn der Schenkelmuskel, über dem Knie schmal, Kniescheibe, hinten die Wade, unten ein schlanker Knöchel
+const SCHIENBEIN = (x, ph) => [{ a: [x * 0.095, 0.52, 0.014], b: [x * 0.098, 0.36, -0.016], r: 0.051, r2: 0.052, k: 0.04, nurFern: 1, ...B(ph, 2), ...HAUT }, { a: [x * 0.098, 0.36, -0.016], b: [x * 0.1, 0.08, -0.016], r: 0.048, r2: 0.03, k: 0.04, nurFern: 1, ...B(ph, 2), ...HAUT }, { a: [x * 0.095, 0.52, 0.012], b: [x * 0.1, 0.08, -0.016], r: 0.043, r2: 0.026, k: 0.03, mittel: 1, ...B(ph, 2), ...HAUT }, { a: [x * 0.097, 0.465, -0.014], b: [x * 0.099, 0.3, -0.022], r: 0.05, r2: 0.037, s: [0.95, 1, 1.05], k: 0.04, mittel: 1, ...B(ph, 2), ...HAUT }, { a: [x * 0.095, 0.525, 0.03], r: 0.033, k: 0.03, fern: 0, ...B(ph, 2), ...HAUT }],
+  OBERSCHENKEL = (x, ph) => [{ a: [x * 0.086, 0.92, 0], b: [x * 0.095, 0.55, 0.012], r: 0.086, r2: 0.05, k: 0.05, ...B(ph, 1), ...HAUT }, { a: [x * 0.09, 0.82, 0.02], b: [x * 0.095, 0.62, 0.026], r: 0.06, r2: 0.045, k: 0.04, fern: 0, ...B(ph, 1), ...HAUT }];
 const FUSS = (x, ph, z = HAUT, d = 1) => [{ a: [x * 0.1, 0.05, -0.042], r: 0.036 * d, k: 0.03, ...B(ph, 3), ...z }, { a: [x * 0.1, 0.058, 0.0], b: [x * 0.114, 0.03, 0.118], r: 0.04 * d, r2: 0.031 * d, s: [1.05, 0.82, 1], k: 0.03, ...B(ph, 3), ...z }];
 const SOHLE = (x, ph, f) => [{ a: [x * 0.1, 0.014, -0.045], b: [x * 0.114, 0.014, 0.122], r: 0.045, r2: 0.039, s: [1, 0.32, 1], k: 0.01, fern: 0, ...B(ph, 3), f }], SCHAFT = (x, ph, z, bis = 0.34) => [{ a: [x * 0.099, bis, -0.014], b: [x * 0.1, 0.07, -0.014], r: 0.062, r2: 0.047, k: 0.03, ...B(ph, 2), ...z }];
-const RUMPF = (z, d = 0) => [{ a: [0, 0.98, 0], b: [0, 1.15, 0], r: 0.126 + d, r2: 0.12 + d, s: [1.1, 1, 0.8], k: 0.07, ...z }, { a: [0, 1.15, 0], b: [0, 1.345, -0.004], r: 0.12 + d, r2: 0.14 + d, s: [1.14, 1, 0.8], k: 0.07, ...z }, { a: [-0.142, 1.418, -0.006], b: [0.142, 1.418, -0.006], r: 0.056 + d, k: 0.06, ...z }, { a: [0, 1.44, -0.008], b: [0, 1.47, -0.006], r: 0.075, r2: 0.06, k: 0.05, fern: 0, ...z }];
+const RUMPF = (z, d = 0) => [{ a: [0, 0.98, 0], b: [0, 1.15, 0], r: 0.126 + d, r2: 0.12 + d, s: [1.1, 1, 0.8], k: 0.07, ...z }, { a: [0, 1.15, 0], b: [0, 1.345, -0.004], r: 0.12 + d, r2: 0.14 + d, s: [1.14, 1, 0.8], k: 0.07, ...z }, { a: [-0.142, 1.418, -0.006], b: [0.142, 1.418, -0.006], r: 0.056 + d, k: 0.06, nurFern: 1, ...z }, ...[1, -1].map((x) => ({ a: [0, 1.438, -0.008], b: [x * 0.148, 1.408, -0.006], r: 0.05 + d, r2: 0.056 + d, k: 0.06, mittel: 1, ...z })), { a: [0, 1.44, -0.008], b: [0, 1.47, -0.006], r: 0.075, r2: 0.06, k: 0.05, fern: 0, ...z }];
 // lang: 0 kurz, 1 bis zum Handgelenk, 2 weit
-const AERMEL = (z, lang, d = 0.01) => paar((x, ph) => [{ a: [x * 0.195, 1.415, 0], b: lang ? [x * 0.245, 1.16, -0.018] : [x * 0.222, 1.275, -0.01], r: 0.05 + d, r2: (lang ? 0.044 : 0.05) + d, k: 0.05, ...A(ph, 1), ...z }, ...(lang ? [{ a: [x * 0.247, 1.16, -0.018], b: [x * 0.2555, lang > 1 ? 0.95 : 0.925, 0.037], r: 0.043 + d, r2: (lang > 1 ? 0.062 : 0.032) + d, k: 0.03, ...A(ph, 2), ...z }] : [])]);
-const HOSENBEIN = (z, weit = 0.012) => [{ a: [0, 0.985, 0], r: 0.126, s: [1.14, 0.9, 0.84], k: 0.06, ...z }, ...paar((x, ph) => [{ a: [x * 0.086, 0.92, 0], b: [x * 0.095, 0.53, 0.016], r: 0.088 + weit * 0.4, r2: 0.058 + weit, k: 0.05, ...B(ph, 1), ...z }, { a: [x * 0.095, 0.52, 0.014], b: [x * 0.1, 0.1, -0.012], r: 0.055 + weit, r2: 0.042 + weit, k: 0.04, ...B(ph, 2), ...z }])];
+const AERMEL = (z, lang, d = 0.01) => paar((x, ph) => [{ a: [x * 0.195, 1.415, 0], b: lang ? [x * 0.245, 1.16, -0.018] : [x * 0.222, 1.275, -0.01], r: 0.05 + d, r2: (lang ? 0.041 : 0.05) + d, k: 0.05, ...A(ph, 1), ...z },
+  ...(lang ? [{ a: [x * 0.247, 1.16, -0.018], b: [x * 0.2555, lang > 1 ? 0.95 : 0.925, 0.037], r: 0.041 + d, r2: (lang > 1 ? 0.062 : 0.03) + d, k: 0.03, ...A(ph, 2), ...z }] : [])]);
+const HOSENBEIN = (z, weit = 0.012) => [{ a: [0, 0.985, 0], r: 0.126, s: [1.14, 0.9, 0.84], k: 0.06, ...z }, ...paar((x, ph) => [{ a: [x * 0.086, 0.92, 0], b: [x * 0.095, 0.55, 0.014], r: 0.088 + weit * 0.4, r2: 0.054 + weit, k: 0.05, ...B(ph, 1), ...z }, { a: [x * 0.09, 0.82, 0.02], b: [x * 0.095, 0.62, 0.026], r: 0.062 + weit * 0.5, r2: 0.05 + weit, k: 0.04, fern: 0, ...B(ph, 1), ...z },
+  { a: [x * 0.095, 0.52, 0.012], b: [x * 0.1, 0.1, -0.012], r: 0.048 + weit, r2: 0.037 + weit, k: 0.04, ...B(ph, 2), ...z }, { a: [x * 0.097, 0.46, -0.012], b: [x * 0.099, 0.32, -0.02], r: 0.057 + weit, r2: 0.046 + weit, k: 0.04, fern: 0, ...B(ph, 2), ...z }, { a: [x * 0.095, 0.53, 0.028], r: 0.038 + weit, k: 0.03, fern: 0, ...B(ph, 2), ...z }])];
 
 // Rock, Kittel, Mantel: folgt beim Gehen zum Teil den Beinen, beim Sitzen ganz (siehe schreite in gang.js)
 export function rock(oben, unten, r0, r1, z, { n = 26, falten = 0.05, ringe = 6, saum = null, zacken = 0 } = {}) {
@@ -91,8 +89,8 @@ let PORTRAET = false;      // feinste Fassung für die wenigen Menschen, die das
 function figur(fl, zu, stufe) {
   const gross = PORTRAET && !stufe, G = gross ? 'P' : '';
   if (stufe === 2) return { schritte: [], fertig: () => verbinde([...prismen([...KOPF, ...fl.flat()]), eigen(new THREE.IcosahedronGeometry(1, 0).scale(0.098, 0.098, 0.106).translate(0, 1.735, -0.022), AKZ), ...zu(2)]) };      // fern trägt die Akzentfarbe das Haar
-  const z = stufe ? 1.85 : gross ? 0.84 : 1, dick = (t) => (stufe && t.bein ? { ...t, r: max(t.r, 0.04), r2: max(t.r2 ?? t.r, 0.036), s: undefined } : t), bau = (f) => netzAus((stufe ? f.filter((t) => t.fern !== 0) : f.filter((t) => !t.finger)).map(dick), (f.fein ? 0.0165 * (stufe ? 1.3 : 1) : 0.027) * z, true);
-  return { schritte: [() => einmal(`kopf${stufe}${G}`, () => netzAus(KOPF, stufe ? 0.027 : gross ? 0.0085 : 0.0135, true)), ...fl.map((f) => () => (f.name ? einmal(f.name + stufe + G, () => bau(f)) : bau(f)))], fertig: (l) => rumpfKennung(verbinde([...l, ...(stufe ? [] : [...gesicht(), ...(fl.some((f) => f.name === 'hand') ? finger() : [])]), ...zu(stufe)])) };
+  const z = stufe ? 1.85 : gross ? 0.84 : 1, dick = (t) => (stufe && t.bein ? { ...t, r: max(t.r, 0.04), r2: max(t.r2 ?? t.r, 0.036), s: undefined } : t), bau = (f) => netzAus((stufe ? f.filter((t) => t.fern !== 0) : f.filter((t) => !t.finger)).filter((t) => !t.nurFern).map(dick), (f.fein ? 0.0165 * (stufe ? 1.3 : 1) : 0.027) * z, true);
+  return { schritte: [() => einmal(`kopf${stufe}${G}`, () => kopf(gross ? 'P' : stufe)), ...fl.map((f) => () => (f.name ? einmal(f.name + stufe + G, () => bau(f)) : bau(f)))], fertig: (l) => rumpfKennung(verbinde([...l, ...(stufe || !fl.some((f) => f.name === 'hand') ? [] : finger()), ...zu(stufe)])) };
 }
 // stufe 'P': Porträt, sonst 0 nah, 1 mittel, 2 fern
 export const trachtschritte = (name, stufe) => { PORTRAET = stufe === 'P'; try { return TRACHT[name](PORTRAET ? 0 : stufe); } finally { PORTRAET = false; } };

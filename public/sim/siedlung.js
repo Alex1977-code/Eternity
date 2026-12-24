@@ -1,6 +1,7 @@
 // Siedlungen: Orte gründen, bauen, wachsen, zusammenwachsen, verlassen. Ein Volk hat mehrere Orte, jeder Mensch einen Heimatort.
 // Wer auszieht, entscheidet sich selbst dazu: aus Neugier, Enge, Hunger oder weil ihm ein Platz gefällt.
 import { klemme } from './zufall.js';
+import { ERREICHBAR } from './tempo.js';
 import { PLATZ, Raster, ACKER, r2, streu, legeStrassen, baulos, ackerlos, freilos, zieheMauer, setzeTore, innen, durchMauer, loseWege, wegsuche, gefaelle, uferNah, waldDichte, segAbstand, baugrund } from './grundriss.js';
 import { kann, gruendeVolk } from './volk.js';
 import { systemnaehe } from './politik.js';
@@ -277,6 +278,9 @@ function zufahrt(sim, v, o, b) {
 function legeNach(sim, v, o) {
   const l = v.haeuser.filter((b) => b.ort === o.id && !b.ruine && b.bau >= 1 && b.typ !== 'feld' && b.typ !== 'feuer' && !o.nach.includes(b.id)).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z) || a.id - b.id);
   for (const b of l) { if (v.wege.some((s) => segAbstand(b.x, b.z, ...s.a, ...s.b) < 4.2)) continue; const n = v.wege.length; zufahrt(sim, v, o, b); if (v.wege.length === n) { o.nach.push(b.id); continue; } return; }
+  // Stehen die Häuser rund um die Mitte Wand an Wand, kommt von dort keine Straße hinaus. Dann beginnt das Netz weiter draußen, von einer Haustür zur nächsten
+  const vor = l.filter((b) => b.typ !== 'hafen').map((b) => [b.x + Math.sin(b.rot) * 3.2, b.z + Math.cos(b.rot) * 3.2]).filter((p) => sim.welt.h(...p) > 0.4);
+  if (!v.wege.some((s) => s.ort === o.id) && wegeGesamt(sim) <= MAX_WEGE) for (let i = 1; i < vor.length; i++) { const n = v.wege.length, w = wegsuche(sim.welt, new Raster(sim), ...vor[i - 1], ...vor[i], 0); if (w && w.length < 12) baueWeg(sim, v, w, { ort: o.id }); if (v.wege.length > n) { o.nach = []; stelleTore(sim); return; } }
   o.nach = null;
 }
 // Jeder Ort hängt am Wegenetz seines Volks
@@ -473,7 +477,7 @@ function zaehleOrte(sim, v) {
     if (b.bau >= 1) { if (b.typ === 'brunnen') o.gesund = Math.max(o.gesund, 0.45); else if (b.typ === 'klinik') o.gesund = 1; }
   }
   // hat: was von hier aus zu Fuß erreichbar ist. Danach richtet sich, welche Berufe es am Ort gibt
-  for (const o of l) { const hat = []; for (const b of v.haeuser) if (b.bau >= 1 && !b.ruine && (b.ort === o.id || (b.x - o.x) ** 2 + (b.z - o.z) ** 2 < 900) && !hat.includes(b.typ)) hat.push(b.typ); o.hat = hat; }
+  for (const o of l) { const hat = []; for (const b of v.haeuser) if (b.bau >= 1 && !b.ruine && (b.ort === o.id || (b.x - o.x) ** 2 + (b.z - o.z) ** 2 < ERREICHBAR ** 2) && !hat.includes(b.typ)) hat.push(b.typ); o.hat = hat; }
   v.bauten = anz; for (const o of l) o.hoechst = Math.max(o.hoechst, o.bauten); gibHaeuser(sim, v);
 }
 // Jeder Mensch bekommt ein eigenes Dach: w.haus ist die id seines Wohngebäudes, 0 heißt: schläft am Feuer. Familien bleiben möglichst zusammen
@@ -660,10 +664,13 @@ function handelsweg(sim, v) {
 export function stelleAltaere(v) {
   const l = belebt(v), tempel = v.haeuser.filter((h) => h.typ === 'tempel' && h.bau >= 1).sort((a, b) => b.stufe - a.stufe), bei = (o) => { const t = tempel.find((h) => h.ort === o.id) || v.haeuser.find((h) => h.ort === o.id && h.typ === 'denkmal' && h.bau >= 1); return t ? { x: t.x, z: t.z, r: t.typ === 'tempel' ? 3.5 : 2, ort: o.id } : { x: o.x, z: o.z, r: 2, ort: o.id }; };
   v.altaere = l.map(bei); if (tempel.length && !tempel.some((h) => h.ort === l[0].id)) { const i = v.altaere.findIndex((a) => a.ort === tempel[0].ort); if (i > 0 && abst(v.altaere[i], l[0]) < 22) v.altaere.unshift(v.altaere.splice(i, 1)[0]); }
-  v.altar = v.altaere[0];
+  v.altar = v.altaere[0]; for (const h of v.haeuser) if (h.bau >= 1 && !h.ruine && BETPLATZ.has(h.typ) && !v.altaere.some((a) => abst(a, h) < 6)) v.altaere.push({ x: h.x, z: h.z, r: Math.max(2, PLATZ[h.typ] + 0.7), ort: h.ort, platz: 1 });
 }
+// Ein Volk wohnt über mehrere Tagesmärsche verstreut. Wem der Altar zu weit weg ist, der betet mit den Nachbarn am nächsten Heiligtum oder Platz: Zu einem Altar geht man bis zu ZUM_ALTAR weiter als zum Brunnen um die Ecke.
+// Gewählt wird nach dem Standort. Auf dem Weg dorthin bleibt die Wahl dieselbe: Kein anderer Platz kommt schneller näher als der, auf den man zugeht
+const BETPLATZ = new Set(['tempel', 'denkmal', 'feuer', 'markt', 'brunnen', 'park']), ZUM_ALTAR = 6;
 export function altarFuer(v, w) {
-  const l = v.altaere, a = v.altar; if (!l || l.length < 2 || a.ort === w.heim) return a; const o = ortVon(v, w.heim); if (!o || abst(a, o) < 15) return a; for (const q of l) if (q.ort === w.heim) return q; return a;
+  const l = v.altaere; let a = v.altar, m = Infinity; if (l) for (const q of l) { const d = Math.sqrt((q.x - w.x) ** 2 + (q.z - w.z) ** 2) + (q.platz ? ZUM_ALTAR : 0); if (d < m) { m = d; a = q; } } return a;
 }
 
 // ---------- Fertige Orte (Schauplätze auf den Kontinenten) ----------

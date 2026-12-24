@@ -570,6 +570,7 @@ bool tg_teil(inout vec3 c, inout float falte, inout float rauh, float zone){
 }
 // Gefieder der Vögel. unten: Farbe der Flügelunterseite und Stärke, schiller: metallischer Glanz
 void tg_vogel(inout vec3 c, inout float falte, inout float rauh, vec4 unten, float schiller){
+  flaum = 0.6;
   if (tg_v.z < 4.5 && tg_v.z > 3.5) {                              // einzelne Feder
     float u = tg_v.x, v = abs(tg_v.y); if (!gl_FrontFacing) c = mix(c, unten.rgb * (0.35 + 0.65 * smoothstep(0.02, 0.2, max(c.r, max(c.g, c.b)))), unten.a);
     float ast = (u * 34.0 - v * 5.0), barb = sin(ast * 6.2831853) * tg_fein(ast), wolke = n3(vec3(u * 9.0, v * 3.0, tg_v.w * 7.0)), riss = smoothstep(0.62, 0.75, n3(vec3((u * 9.0 - v * 1.4), tg_v.w * 3.7, 1.0))) * smoothstep(0.45, 1.0, v);
@@ -587,6 +588,7 @@ export const MUSTER = {
     vec2 s = tg_schuppe(vObj * 165.0); float nah = smoothstep(0.9, 0.25, length(fwidth(vObj)) * 110.0), fuge = smoothstep(0.02, 0.24, s.x);
     float hoch = smoothstep(0.07, 0.15, vObj.y), gr = n3(vObj * 11.0), fleck = smoothstep(0.52, 0.60, tg_rau(vObj * 26.0 + 5.0)), band = smoothstep(0.35, 0.75, sin(vObj.z * 62.0 + n3(vObj * 14.0) * 5.0) * 0.5 + 0.5) * smoothstep(0.09, 0.13, vObj.y);
     c *= 0.72 + 0.62 * gr; c = mix(c, c * vec3(0.26, 0.24, 0.22), band * 0.75 * vArt.x); c = mix(c, c * vec3(1.9, 1.75, 1.1) + 0.01, fleck * (1.0 - band) * 0.55 * vArt.x); c = mix(c, c * vec3(0.8, 1.15, 1.05), smoothstep(0.16, 0.24, vObj.z) * 0.6);
+    c *= 1.0 - 0.22 * smoothstep(0.12, 0.16, vObj.y) * vArt.x; c = mix(c, c * vec3(1.45, 1.4, 1.15) + 0.01, smoothstep(0.085, 0.062, vObj.y) * smoothstep(0.02, 0.04, vObj.y) * 0.5); flaum = 0.12;      // Rücken dunkler, Kehle und Bauch heller, ein Hauch Glanz am Umriss
     float maul = smoothstep(0.0016, 0.0004, abs(vObj.y - 0.1235 - 0.035 * max(0.27 - vObj.z, 0.0))) * smoothstep(0.245, 0.26, vObj.z), ohr = smoothstep(0.0075, 0.006, length(vObj.yz - vec2(0.137, 0.231))) * step(0.02, abs(vObj.x));
     c *= mix(1.0, (0.45 + 0.62 * fuge) * (0.86 + 0.28 * s.y), nah); c = mix(c, c * 0.18, max(maul, ohr * 0.75)); falte = smoothstep(0.0, 0.4, s.x) * tg_hub(0.0008) * nah - maul * 0.0006; rauh = 0.58 - 0.12 * fuge; }`,
 

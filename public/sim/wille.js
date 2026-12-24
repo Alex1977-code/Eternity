@@ -3,6 +3,7 @@
 // Entscheidung (neigung) und Belohnung (lohn) des Kultur-Netzes, deshalb bleiben Gewohnheiten auch nach dem Gebot.
 // Gottes Taten würfeln mit sim.z. Alles Selbständige zieht aus einem eigenen Strom (Saat und Takt), damit die Welt ohne Taten genau so läuft wie zuvor.
 import { schritt } from './wege.js';
+import { gehtempo, renntempo, WEGDAUER } from './tempo.js';
 import { Zufall, klemme, weich } from './zufall.js';
 import { gross, verluste, ortFall, ortMit, menschen, stueck } from './grammatik.js';
 import { G } from './gene.js';
@@ -142,7 +143,7 @@ export function gefuehrt(sim, w) {
 // Mit Sack und Pack in die neue Heimat, über die Straße, wenn es eine gibt
 function zieheUm(sim, w, p) {
   const u = p.umzug, z = u.weg[0]; if (!z || sim.takt > u.bis) { delete p.umzug; return false; } if (sim.gefahr(w.x, w.z, w).staerke > 0.12) return false;
-  w.tat = -1; w.betet = w.flieht = false; w.re = w.posse = null; const da = gehe(sim, w, z[0], z[1], 0.29, !!z[2]); if (da || Math.hypot(z[0] - w.x, z[1] - w.z) < 1.2) { u.weg.shift(); if (!u.weg.length) { delete p.umzug; sage(sim, w, ['Sind wir da? Wir sind da! Wo ist das Bett?', 'Hier ist ja gar nichts! Herrlich!', 'Ich nehme das Zimmer mit Meerblick. Alles ist Meerblick.'][w.id % 3], 80); } } return true;
+  w.tat = -1; w.betet = w.flieht = false; w.re = w.posse = null; const da = gehe(sim, w, z[0], z[1], gehtempo(w) * 1.15, !!z[2]); if (da || Math.hypot(z[0] - w.x, z[1] - w.z) < 1.2) { u.weg.shift(); if (!u.weg.length) { delete p.umzug; sage(sim, w, ['Sind wir da? Wir sind da! Wo ist das Bett?', 'Hier ist ja gar nichts! Herrlich!', 'Ich nehme das Zimmer mit Meerblick. Alles ist Meerblick.'][w.id % 3], 80); } } return true;
 }
 const begehbar = (sim, x, z) => { const h = sim.welt.h(x, z) - sim.welt.meer; return h > 0.1 && h < 14 && sim.welt.drin(x, z); };
 function weide(sim, w, p) {
@@ -162,11 +163,12 @@ function pilgere(sim, g, w, p) {
   if (!e) { fertig(sim, w, p, q.s > 0 && sim.welt.h(w.x, w.z) < sim.welt.meer); return false; }
   const s0 = (w.x - e.x) * e.dx + (w.z - e.z) * e.dz, eilig = e.rest < 80, quer = q.quer, punkt = (s) => [e.x + e.dx * s - e.dz * quer, e.z + e.dz * s + e.dx * quer];
   if (s0 > 0.5) w.e = Math.max(w.e, 0.5);      // Der Grund ist trocken
-  const auf = e.dauer - e.rest < 34;
-  if (q.s === 0) { const [x, z] = punkt(-1.5); if (eilig || sim.takt > q.bis) { delete p.zug; return false; } if (gehe(sim, w, x, z, 0.3, false) && !auf) q.s = 1; }
-  else if (q.s === 1) { const [x, z] = punkt(q.weit); if (gehe(sim, w, x, z, 0.26, true)) { q.s = 2; q.warte = 24; } if (eilig) q.s = 3; }
+  // Das Meer steht nur kurz offen: Jeder geht so schnell, wie es für den Weg bis ans Ende und zurück nötig ist, die mit dem weiten Weg rennen. 110: Dann ist es wieder zu, dazu die Zeit zum Schauen
+  const auf = e.dauer - e.rest < 34, eile = (weg) => klemme(weg * 1.15 / Math.max(1, e.rest - 110), gehtempo(w), renntempo(w) * 1.1);
+  if (q.s === 0) { const [x, z] = punkt(-1.5); if (eilig || sim.takt > q.bis) { delete p.zug; return false; } if (gehe(sim, w, x, z, eile(Math.hypot(x - w.x, z - w.z) + 2 * q.weit + 4), false) && !auf) q.s = 1; }
+  else if (q.s === 1) { const [x, z] = punkt(q.weit); if (gehe(sim, w, x, z, eile(2 * q.weit - s0 + 2.5), true)) { q.s = 2; q.warte = 24; } if (eilig) q.s = 3; }
   else if (q.s === 2) { w.tempo = 0; w.r = Math.atan2(e.dx * (quer > 0 ? 1 : -1), -e.dz * (quer > 0 ? 1 : -1)); if (--q.warte <= 0 || eilig) q.s = 3; }
-  else { const [x, z] = punkt(-2.5); if (gehe(sim, w, x, z, eilig ? 0.5 : 0.28, true)) fertig(sim, w, p, false); }
+  else { const [x, z] = punkt(-2.5); if (gehe(sim, w, x, z, eilig ? 0.5 : klemme((s0 + 2.5) / Math.max(1, e.rest - 80), gehtempo(w), renntempo(w)), true)) fertig(sim, w, p, false); }      // Kommt das Wasser zurück, wird gerannt
   return true;
 }
 function fertig(sim, w, p, nass) {
@@ -311,7 +313,7 @@ const TAT = {
     const neu = ziehAus(sim, v, o, w, { x: p[0], z: p[1], art: ufer ? 'ufer' : h > 5 ? 'berg' : 'acker' }); if (sim.chronik.at(-1)?.takt === sim.takt) sim.chronik.pop(); let n = 0, rest = 0;
     for (const q of l) { if (q.heim === neu.id) { n++; continue; } if (streu(q.id, sim.takt, 77) < gehorsam(sim, q, v) + 0.12) { q.heim = neu.id; q.haus = 0; q.pfad = undefined; merke(sim, q, `Der Himmel zeigte, und wir zogen von ${o.name} nach ${neu.name}.`, 0.75); n++; } else { rest++; if (rest < 4) sage(sim, q, ['Ich bleibe. Meine Suppe steht auf dem Feuer.', 'Geht ihr mal vor. Ich komme nach. Vielleicht nie.', 'Ich ziehe nicht um. Ich habe gerade erst gefegt.'][q.id % 3]); } }
     const land = landweg(sim, o, neu), ab = (q) => { let k = 0, bd = 1e9; land.forEach((p, i) => { const d = Math.hypot(p[0] - q.x, p[1] - q.z); if (d < bd) { bd = d; k = i; } }); return land.slice(k); };      // geradeaus endet mancher Zug am Berg
-    for (const q of l) if (q.heim === neu.id) { q.tat = -1; q.posse = q.re = null; const p = bei(g, q.id), ende = [neu.x + (q.id % 7) - 3, neu.z + (q.id % 5) - 2, 0]; delete p.zug; p.umzug = { weg: [...(reiseweg(v, q, neu) || ab(q)).map(([x, z, b]) => [+x.toFixed(1), +z.toFixed(1), b]), ende], bis: sim.takt + Math.round(klemme(abst(q, neu) * 9, 120, 700)) }; if (q.id % 3 === 0) sage(sim, q, WILLE_SPRUCH.wanderung[stufe3(v)][(q.id / 3 | 0) % 3], 60 + q.id % 60); } o.zahl = rest; neu.zahl = n;
+    for (const q of l) if (q.heim === neu.id) { q.tat = -1; q.posse = q.re = null; const p = bei(g, q.id), ende = [neu.x + (q.id % 7) - 3, neu.z + (q.id % 5) - 2, 0]; delete p.zug; p.umzug = { weg: [...(reiseweg(v, q, neu) || ab(q)).map(([x, z, b]) => [+x.toFixed(1), +z.toFixed(1), b]), ende], bis: sim.takt + Math.round(klemme(abst(q, neu) * 9, 120, 700) * WEGDAUER) }; if (q.id % 3 === 0) sage(sim, q, WILLE_SPRUCH.wanderung[stufe3(v)][(q.id / 3 | 0) % 3], 60 + q.id % 60); } o.zahl = rest; neu.zahl = n;
     return { x: o.x, z: o.z, zx: neu.x, zz: neu.z, wer: [w], volk: v.id, still: true, text: `Du zeigst, und ${voller(w)} führt ${menschen(n, 'akk')} von ${o.name} nach ${neu.name}.${rest ? ` ${rest} ${rest === 1 ? 'bleibt' : 'bleiben'} sitzen und ${rest === 1 ? 'nennt' : 'nennen'} es Heimatliebe.` : ` In ${o.name} brennt nur noch eine vergessene Kerze.`}`, gut: -0.02, lenk: 0.14 };
   },
   arterwaehlen(sim, x, z, ziel, g) {

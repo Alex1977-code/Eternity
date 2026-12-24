@@ -130,15 +130,17 @@ test('Ein Ort, der ringsum am Wasser liegt, bekommt keine Mauer, aber auch keine
   assert.ok(!zieheMauer(insel, o, v.haeuser, v, new Raster(s), 3));
 });
 
-test('Hungerjahr: Schwache sterben zuerst, das Volk überlebt, Regen und Segen beenden die Not', () => {
-  const basis = stand(2, 8).sichern(), not = (tat) => {
-    const s = Simulation.laden(basis), v = s.voelker.slice().sort((a, b) => b.pop - a.pop)[0], id = v.id, erst = [], da = s.wesen.filter((w) => w.volk === id), alle = da.length, alte = da.filter((w) => w.alter / w.maxAlter > 0.75).length, st = s.stirb.bind(s); let mager = 0;
+test('Hungerjahr: Schwache sterben zuerst, das Volk überlebt, Regen und Segen beenden die Not', { timeout: 600000 }, (t) => {
+  // Wie viele verhungern, hängt stark vom Dorf ab (0 bis 60), weniger von der Zufallsfolge: Deshalb zählt die Summe über drei Welten mit je drei Folgen. Dass das Volk überlebt, gilt in jedem einzelnen Lauf
+  const basen = [2, 1, 7].map((saat) => stand(saat, 8).sichern()), LAEUFE = 9, not = (tat) => Array.from({ length: LAEUFE }, (_, k) => {
+    const s = Simulation.laden(basen[k % 3]); s.z.s = (s.z.s + 7919 * Math.floor(k / 3)) >>> 0; const v = s.voelker.slice().sort((a, b) => b.pop - a.pop)[0], id = v.id, erst = [], da = s.wesen.filter((w) => w.volk === id), alle = da.length, alte = da.filter((w) => w.alter / w.maxAlter > 0.75).length, st = s.stirb.bind(s); let mager = 0;
     s.stirb = (w, g) => { const vor = w.tot; st(w, g); if (g === 'hunger' && w.volk === id && w.tot && !vor) erst.push(w.alter / w.maxAlter); };
     for (let i = 0; i < 400; i++) { const jahr = Math.floor((s.takt + 1) / 700); if (i === 0) { v.erntejahr = jahr; v.ernte = 0.1; v.mager = 0.9; v.nahrung = 0; if (tat) s.ereignis(tat, v.x, v.z); } v.erntejahr = jahr; if (!tat) v.nahrung = Math.min(v.nahrung, v.pop * 0.1); s.schritt(); mager = v.mager; }
+    if (!tat) assert.ok(erst.length < alle * 0.5, `Lauf ${k}: ${erst.length} von ${alle} verhungert`);
     return { tote: erst.length, alt: erst.filter((q) => q > 0.75).length, uebrig: s.wesen.filter((w) => w.volk === id).length, alle, alte, mager };
-  };
-  const ohne = not(null), regen = not('regen'), ernte = not('ernte');
-  assert.ok(ohne.tote >= 3, `nur ${ohne.tote} Hungertote`); assert.ok(ohne.tote < ohne.alle * 0.5, `${ohne.tote} von ${ohne.alle} verhungert`); assert.ok(ohne.alt / ohne.tote > ohne.alte / ohne.alle * 1.2, `Alte: ${ohne.alt} von ${ohne.tote} Toten, ${ohne.alte} von ${ohne.alle} Menschen`);
+  }).reduce((a, b) => ({ tote: a.tote + b.tote, alt: a.alt + b.alt, uebrig: a.uebrig + b.uebrig, alle: a.alle + b.alle, alte: a.alte + b.alte, mager: Math.max(a.mager, b.mager) }));
+  const ohne = not(null), regen = not('regen'), ernte = not('ernte'); t.diagnostic(JSON.stringify({ ohne, regen, ernte }));
+  assert.ok(ohne.tote >= 3 * LAEUFE, `nur ${ohne.tote} Hungertote`); assert.ok(ohne.alt / ohne.tote > ohne.alte / ohne.alle * 1.2, `Alte: ${ohne.alt} von ${ohne.tote} Toten, ${ohne.alte} von ${ohne.alle} Menschen`);
   assert.ok(regen.mager < 0.5, `Regen: noch ${regen.mager}`); assert.equal(ernte.mager, 0); assert.ok(regen.tote < ohne.tote && ernte.tote <= regen.tote, JSON.stringify({ ohne, regen, ernte }));
 });
 

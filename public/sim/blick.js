@@ -1,6 +1,7 @@
 // Wenn Gott hinsieht: Menschen spüren den Blick, wenden sich ihm zu und beten ihn an. Zweifler staunen nur.
 // sim.auge = { x, z, r (Umkreis), kx, kz (woher der Blick kommt), seit (Takt), wer (ausgewählter Mensch) }, gesetzt von der Kamera
 import { klemme } from './zufall.js';
+import { renntempo } from './tempo.js';
 
 const RUFE = [
   ['Himmel schaut! Himmel schaut mich an!', 'Auge groß! Wir klein!', 'Du da oben! Ich hier unten!'],
@@ -26,7 +27,7 @@ export function imBlick(sim, w, v) {
   }
   w.r = Math.atan2(a.kz - w.z, a.kx - w.x);
   // Wer gerade in oder hinter einem Haus steht, kommt erst heraus
-  if (sim.takt < w.schau.bis - 20 && v.haeuser.some((b) => b.typ !== 'feld' && (b.x - w.x) ** 2 + (b.z - w.z) ** 2 < 3.4)) { const nx = w.x + Math.cos(w.r) * 0.24, nz = w.z + Math.sin(w.r) * 0.24, h = sim.welt.h(nx, nz) - sim.welt.meer; if (h > 0.1 && h < 14 && sim.welt.drin(nx, nz)) { w.x = nx; w.z = nz; w.tempo = 0.24; w.betet = false; return true; } }
+  if (sim.takt < w.schau.bis - 20 && v.haeuser.some((b) => b.typ !== 'feld' && (b.x - w.x) ** 2 + (b.z - w.z) ** 2 < 3.4)) { const t = renntempo(w), nx = w.x + Math.cos(w.r) * t, nz = w.z + Math.sin(w.r) * t, h = sim.welt.h(nx, nz) - sim.welt.meer; if (h > 0.1 && h < 14 && sim.welt.drin(nx, nz)) { w.x = nx; w.z = nz; w.tempo = t; w.betet = false; return true; } }
   w.tempo = 0; w.betet = w.schau.fromm; if (w.schau.fromm) { a.n = (a.n || 0) + 1; w.glaube = klemme(w.glaube + 0.0006); sim.gottNah = Math.max(sim.gottNah, 0.35); }
   return true;
 }

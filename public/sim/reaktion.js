@@ -58,7 +58,7 @@ export function reagiere(sim, typ, gut, x, z, nurVolk = null, nurWesen = null) {
     if (AUSRUF[typ] && !gemeint && text && r.chance(0.5)) { const t = r.wahl(AUSRUF[typ]); if (s > 1 || !/\b(Strom|Netz|Auto|Handy|Akku|Fernseher|Telefon)\b/.test(t)) text = t; }      // In der Antike fragt niemand nach dem Strom
     if (gemeint) { rest += 20; text = ['Ich? Du redest mit mir?', 'Du sprichst zu mir? Zu mir!', 'Du meinst wirklich mich? Ich habe gar nichts an!'][s]; }
     if (w.linie === 1) { if (art === 'verneigen' || art === 'furcht') art = 'staunen'; text = art === 'flucht' ? 'Gefahr erkannt. Ich gehe.' : 'Interessant. Ich speichere das.'; }
-    w.re = { art, x, z, ab, rest, text };
+    w.re = { art, x, z, ab, rest, text }; if (typ === 'kommt' && art === 'herbei') w.re.ruf = 1;      // Wer weit weg ist, rennt (volk.js)
     if (HIMMELSBLICK[typ]) { w.re.x = w.x + HIMMELSBLICK[typ][0] * 50; w.re.z = w.z + HIMMELSBLICK[typ][1] * 50; w.re.rest += 14; }      // Alle sehen dorthin, wo es am Himmel steht
   }
 }
